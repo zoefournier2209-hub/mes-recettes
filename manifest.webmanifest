@@ -1,0 +1,16 @@
+{
+  "name": "Mes recettes",
+  "short_name": "Recettes",
+  "description": "Planning de la semaine, tirage au sort et liste de courses",
+  "lang": "fr",
+  "start_url": "./#semaine",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f7f4ee",
+  "theme_color": "#4d7c4a",
+  "icons": [
+    { "src": "icones/icone-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icones/icone-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icones/icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
