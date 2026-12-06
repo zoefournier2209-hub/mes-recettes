@@ -277,7 +277,8 @@ function filtreTirage(repas) {
 /* tire une recette hors exclusions ; renvoie {recette} ou null */
 function tirer(repas, exclus) {
   const f = filtreTirage(repas);
-  const candidats = S.recettes.filter((r) => correspond(r, f));
+  // une page sans ingrédients (e-book, menu, conseils) ne peut pas faire un repas
+  const candidats = S.recettes.filter((r) => r.ingredients.length && correspond(r, f));
   const pool = candidats.filter((r) => !exclus.has(r.id));
   return pool.length ? { recette: pool[Math.floor(Math.random() * pool.length)] } : null;
 }
@@ -405,8 +406,8 @@ VUES.tirage = {
     const t = S.reglages.tirage;
     const puces = (sel, groupe) => S.categories.map((c) =>
       `<button class="puce ${sel.includes(c) ? "on" : ""}" onclick="basculerCat('${groupe}', this.dataset.c)" data-c="${h(c)}">${h(c)}</button>`).join("");
-    const nbMidi = S.recettes.filter((r) => correspond(r, filtreTirage("midi"))).length;
-    const nbSoir = S.recettes.filter((r) => correspond(r, filtreTirage("soir"))).length;
+    const nbMidi = S.recettes.filter((r) => r.ingredients.length && correspond(r, filtreTirage("midi"))).length;
+    const nbSoir = S.recettes.filter((r) => r.ingredients.length && correspond(r, filtreTirage("soir"))).length;
     return `
     <section class="carte">
       <h2>Catégories de l'index</h2>
