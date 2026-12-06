@@ -61,6 +61,7 @@ const S = {
     portions: 2,
     placard: { items: [], bases: true, cat: "", manqueMax: 3, tous: true },
     modeCourses: "preparer", // ou "magasin"
+    triCourses: "rayon",     // ou "recette"
     habituels: [],       // articles ajoutés souvent : [{texte}]
     rayonsPerso: {},     // nom normalisé -> rayon choisi à la main
     tirage: { catsMidi: [], catsSoir: [], memeCats: true, tempsMax: 0, favoris: false, avec: "", sans: "",
@@ -841,10 +842,13 @@ async function placer(id, cle) {
 }
 
 /* ---------------------------------------------------------------------- Courses */
+/* « Coupez le concombre en rondelles. », « À l'aide d'un emporte-pièce » : pas des articles à acheter */
+const PHRASE = /^(?:(?:à|a) l['’]aide|(?:coupez|ajoutez|ajouter|mélangez|versez|faites|mettez|laissez|réservez|réserver|servez|disposez|préchauffez|placez|retirez|égouttez|egouttez|rincez|lavez|épluchez|émincez|hachez|râpez|incorporez|répartissez|découpez|choisir|mixer|verser)\b|pour (?:la|le|les|l['’]|accompagner|servir|décorer)\b|\d+\s*\.\s*\p{Lu}|[«_]|le robot |mes p['’]tites |est |aussi |trouverez )/iu;
+
 function listeCourses(semaine) {
   const items = new Map();   // clé -> {nom, rayon, familles:{fam:total}, autres:{unite:total}, sansQte, recettes:Set}
   const p = S.planning[semaine] || {};
-  for (const c of Object.values(p)) {
+  for (const [creneau, c] of Object.entries(p)) {
     const r = S.parId.get(c.id);
     if (!r) continue;
     const f = facteur(r, c.portions);
@@ -855,15 +859,16 @@ function listeCourses(semaine) {
       const nom = nomCourses(brut);
       const cle = cleNom(nom);
       if (!cle) continue;
+      if (i.quantite == null && PHRASE.test(nom.trim())) continue;   // phrase de la recette lue comme un ingrédient
       let it = items.get(cle);
       if (!it) items.set(cle, it = { cle, nom, rayon: rayonDe(nom), familles: {}, autres: {}, sansQte: false, recettes: new Set(), details: [] });
       it.recettes.add(r.titre);
-      if (i.quantite == null) { it.sansQte = true; it.details.push({ titre: r.titre, txt: "selon recette" }); continue; }
+      if (i.quantite == null) { it.sansQte = true; it.details.push({ titre: r.titre, id: r.id, creneau, portions: c.portions, txt: "selon recette" }); continue; }
       let q = (i.quantite_max || i.quantite) * f;   // fourchette : on prend le haut pour ne pas en manquer
       if (/^(une )?dizaines? de/i.test(brut)) q *= 10;
       if (/^(une )?douzaines? de/i.test(brut)) q *= 12;
       { const qa = FAMILLES[unite] ? (q < 10 ? Math.round(q * 10) / 10 : Math.round(q)) : arrondiCompte(q);   // ½ avocat plutôt que 0,1
-        it.details.push({ titre: r.titre, txt: fmtQte(qa, null, unite ? pluriel(unite, qa) : "") }); }
+        it.details.push({ titre: r.titre, id: r.id, creneau, portions: c.portions, txt: fmtQte(qa, null, unite ? pluriel(unite, qa) : "") }); }
       let fam = FAMILLES[unite];
       if (fam && fam[0] === "g" && LIQUIDES.test(cleNom(nom))) fam = ["ml", fam[1]];  // 1 g d'eau ou de lait = 1 ml
       if (fam) it.familles[fam[0]] = (it.familles[fam[0]] || 0) + q * fam[1];
@@ -905,12 +910,55 @@ function articlesCourses(sem) {
   return { etat, l };
 }
 
-function ligneArticle(it, bouton) {
+function ligneArticle(it, bouton, qteRecette) {
   const i = ARTICLES.indexOf(it);
-  return `<li><button class="art-btn" onclick="detailArticle(${i})"><span class="nom-art">${h(it.nom)}</span>
-      <b class="qte">${h(it.qte)}${it.sansQte && it.qte ? " <i>+ selon recette</i>" : !it.qte && it.sansQte ? "<i>selon recette</i>" : ""}</b></button>
+  const titres = [...new Set(it.details.map((d) => d.titre))];
+  const sousLigne = qteRecette != null
+    ? (titres.length > 1 ? `<small class="recettes-art">aussi dans ${titres.length - 1} autre${titres.length > 2 ? "s" : ""} recette${titres.length > 2 ? "s" : ""} · total ${h(it.qte)}</small>` : "")
+    : titres.length ? `<small class="recettes-art">🍽 ${h(titres.join(" · "))}</small>` : "";
+  const qte = qteRecette != null ? h(qteRecette)
+    : `${h(it.qte)}${it.sansQte && it.qte ? " <i>+ selon recette</i>" : !it.qte && it.sansQte ? "<i>selon recette</i>" : ""}`;
+  return `<li class="${it.coche ? "coche" : ""} ${it.maison ? "a-maison" : ""}"><button class="art-btn" onclick="detailArticle(${i})"><span class="nom-art">${h(it.nom)}</span>
+      <b class="qte">${qte}</b>${sousLigne}</button>
     ${bouton(i)}</li>`;
 }
+
+/* vue « par recette » : un bloc par repas du planning, avec ses ingrédients */
+const ORDRE_REPAS = { midi: 0, soir: 1 };
+function blocsRecettes(liste, bouton) {
+  const parRepas = new Map();
+  for (const it of liste) for (const d of it.details) {
+    if (!parRepas.has(d.creneau)) parRepas.set(d.creneau, { d, lignes: [] });
+    parRepas.get(d.creneau).lignes.push([it, d.txt]);
+  }
+  const cles = [...parRepas.keys()].sort((a, b) => {
+    const [ja, ra] = a.split("-"), [jb, rb] = b.split("-");
+    return ja - jb || ORDRE_REPAS[ra] - ORDRE_REPAS[rb];
+  });
+  let html = "";
+  for (const k of cles) {
+    const { d, lignes } = parRepas.get(k);
+    const [j, rp] = k.split("-");
+    lignes.sort((a, b) => a[0].nom.localeCompare(b[0].nom, "fr"));
+    html += `<section class="rayon bloc-recette">
+      <button class="entete-recette" onclick="ouvrirRecette('${h(d.id)}', '${k}', ${d.portions})">
+        ${photo(d.id, "mini")}<span><small>${JOURS[+j]} ${rp === "midi" ? "midi" : "soir"} · ${d.portions} pers.</small>
+        <b>${h(d.titre)}</b><span class="voir">Voir la recette ›</span></span></button>
+      <ul>${lignes.map(([it, txt]) => ligneArticle(it, bouton, txt)).join("")}</ul></section>`;
+  }
+  const autres = liste.filter((it) => !it.details.length);
+  if (autres.length) html += `<section class="rayon"><h3>🧺 Autres articles <span class="nb">${autres.length}</span></h3>
+    <ul>${autres.map((it) => ligneArticle(it, bouton)).join("")}</ul></section>`;
+  return html;
+}
+
+function choixTri() {
+  const parRecette = S.reglages.triCourses === "recette";
+  return `<div class="segments petit tri-courses">
+    <button class="${parRecette ? "" : "on"}" onclick="trierCourses('rayon')">🥕 Par ingrédient</button>
+    <button class="${parRecette ? "on" : ""}" onclick="trierCourses('recette')">🍽 Par recette</button></div>`;
+}
+async function trierCourses(t) { S.reglages.triCourses = t; await sauver("reglages"); rafraichir(); }
 
 function blocsRayons(liste, bouton) {
   let html = "";
@@ -973,7 +1021,11 @@ function vuePreparer(l, nbRepas) {
       et un article pour voir le détail. Puis passez en <b>🛒 Au magasin</b>.</p>
     ${formAjout()}${puceHabituels(l)}
     <p class="resume">🛒 <b>${aAcheter.length}</b> à acheter${aVerifier.length ? ` · 🧂 ${aVerifier.length} à vérifier` : ""}${maison.length ? ` · 🏠 ${maison.length} déjà à la maison` : ""}</p>
-    ${blocsRayons(aAcheter, jai)}
+    ${choixTri()}
+    ${S.reglages.triCourses === "recette" ? `<p class="sous">Un ingrédient marqué « J'ai déjà » l'est pour toutes les recettes qui l'utilisent.</p>
+      ${blocsRecettes(l, (i) => ARTICLES[i].maison
+        ? `<button class="bouton petit" onclick="basculerMaison(${i}, false)">🏠 Remettre</button>`
+        : `<button class="bouton petit jai" onclick="basculerMaison(${i}, true)">🏠 J'ai déjà</button>`)}` : `${blocsRayons(aAcheter, jai)}
     ${aVerifier.length ? `<details class="pliable" ${S.coursesOuvert.has("verif") ? "open" : ""} ontoggle="basculerPli(this,'verif')">
       <summary>🧂 À vérifier dans vos placards <span class="nb">${aVerifier.length}</span></summary>
       <p class="sous">Sel, épices, huile… souvent déjà là. Il en manque ? Laissez-le : il sera aussi dans la liste du magasin.</p>
@@ -981,7 +1033,7 @@ function vuePreparer(l, nbRepas) {
     ${maison.length ? `<details class="pliable" ${S.coursesOuvert.has("maison") ? "open" : ""} ontoggle="basculerPli(this,'maison')">
       <summary>🏠 Déjà à la maison <span class="nb">${maison.length}</span></summary>
       <ul class="liste-simple">${maison.map((it) => ligneArticle(it, (i) =>
-        `${it.maison === "placard" ? `<small class="source">d'après 🧺</small>` : ""}<button class="bouton petit" onclick="basculerMaison(${i}, false)">Remettre</button>`)).join("")}</ul></details>` : ""}`;
+        `${it.maison === "placard" ? `<small class="source">d'après 🧺</small>` : ""}<button class="bouton petit" onclick="basculerMaison(${i}, false)">Remettre</button>`)).join("")}</ul></details>` : ""}`}`;
 }
 
 function vueMagasin(l) {
@@ -993,9 +1045,13 @@ function vueMagasin(l) {
   return `<div class="progression"><div style="width:${pct}%"></div></div>
     <p class="resume">${restants.length ? `Il reste <b>${restants.length}</b> article${restants.length > 1 ? "s" : ""} · ${panier.length}/${total} dans le panier`
       : "🎉 Tout est dans le panier !"}${"wakeLock" in navigator ? ` · <span class="sous">écran toujours allumé</span>` : ""}</p>
+    ${choixTri()}
+    ${S.reglages.triCourses === "recette" ? `<div class="magasin par-recette">${blocsRecettes(l.filter((x) => !x.maison), (i) => ARTICLES[i].coche
+        ? `<button class="rond plein" onclick="retirerDuPanier(${i})" aria-label="Retirer du panier">✓</button>`
+        : `<button class="rond" onclick="mettreAuPanier(${i})" aria-label="Dans le panier"></button>`)}</div>` : `
     <div class="magasin">${blocsRayons(restants.filter((x) => !x.base), coche)}
     ${restants.some((x) => x.base) ? `<section class="rayon"><h3>🧂 Si vous en manquez <span class="nb">${restants.filter((x) => x.base).length}</span></h3>
-      <ul>${restants.filter((x) => x.base).map((it) => ligneArticle(it, coche)).join("")}</ul></section>` : ""}</div>
+      <ul>${restants.filter((x) => x.base).map((it) => ligneArticle(it, coche)).join("")}</ul></section>` : ""}</div>`}
     <button class="bouton large" onclick="ajoutRapide()">＋ Ajouter un article</button>
     ${panier.length ? `<details class="pliable" ${S.coursesOuvert.has("panier") ? "open" : ""} ontoggle="basculerPli(this,'panier')">
       <summary>🧺 Dans le panier <span class="nb">${panier.length}</span></summary>
@@ -1084,7 +1140,8 @@ function detailArticle(i) {
   const hab = it.manuel && S.reglages.habituels.some((x) => cleNom(x.texte) === cleNom(it.nom));
   ouvrirFeuille(`<h2>${h(it.nom)}</h2>
     ${it.details.length ? `<h3>Pour quelles recettes</h3><ul class="detail-recettes">${it.details.map((d) =>
-      `<li><span>${h(d.titre)}</span><b>${h(d.txt)}</b></li>`).join("")}</ul>
+      `<li><button onclick="ouvrirRecette('${h(d.id)}', '${d.creneau}', ${d.portions})">${photo(d.id, "mini")}<span>${h(d.titre)}
+        <small>${JOURS[+d.creneau.split("-")[0]]} ${d.creneau.endsWith("midi") ? "midi" : "soir"} · voir la recette ›</small></span><b>${h(d.txt)}</b></button></li>`).join("")}</ul>
       <p class="sous">Total calculé : <b>${h(it.qteCalc ?? it.qte) || "selon recette"}</b></p>` : ""}
     <h3>Quantité à acheter</h3>
     <form class="ajout-courses" onsubmit="fixerQuantite(event, ${i})">
@@ -1164,7 +1221,7 @@ async function partagerCourses() {
 }
 
 /* ---------------------------------------------------------------------- Réglages / sauvegarde */
-const VERSION_APPLI = "9 (nouvelle icône)";
+const VERSION_APPLI = "10 (courses par recette)";
 
 async function forcerMiseAJour() {
   if (!navigator.onLine) return toast("Connectez-vous à Internet pour mettre à jour.");
