@@ -152,3 +152,52 @@ input[type=search], input:not([type]), select { font: inherit; width: 100%; padd
 .compte { background: var(--vert); color: #fff; border-radius: 999px; font-size: .75rem; padding: 1px 8px; }
 .segments.petit { margin: 10px 0 4px; }
 .segments.petit button { font-size: .88rem; min-height: 36px; padding: 7px 4px; }
+
+/* ---- liste de courses : préparer / au magasin */
+.barre-courses { display: flex; gap: 8px; align-items: center; margin: 10px 0 6px; }
+.barre-courses .segments { flex: 1; margin: 0; }
+.menu-courses { font-size: 1.5rem; width: 44px; height: 44px; flex: none; border: 1px solid var(--bord); background: var(--carte); border-radius: 50%; }
+.ajout-courses { display: flex; gap: 6px; margin: 10px 0; }
+.ajout-courses input { flex: 1; margin: 0; }
+.ajout-courses .bouton { min-width: 48px; }
+.astuce { margin-top: -2px; }
+.habituels { margin: 4px 0 10px; }
+.titre-hab { font-size: .8rem; font-weight: 600; color: var(--gris); text-transform: uppercase; letter-spacing: .04em; }
+.habituels .puces { margin-top: 6px; }
+.resume { margin: 12px 2px 8px; font-size: .95rem; }
+.rayon h3 { display: flex; align-items: center; gap: 6px; }
+.nb { background: var(--vert-clair); color: var(--texte); border-radius: 999px; font-size: .75rem; padding: 1px 8px; font-weight: 600; }
+.rayon li, .liste-simple li { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--bord); }
+.art-btn { flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr auto; gap: 0 10px; align-items: baseline; text-align: left;
+  background: none; border: 0; color: inherit; font: inherit; padding: 12px 0; cursor: pointer; }
+.art-btn .qte { font-weight: 600; white-space: nowrap; }
+.art-btn .qte i { font-weight: 400; color: var(--gris); font-size: .8rem; }
+.jai { white-space: nowrap; flex: none; }
+.source { white-space: nowrap; }
+.pliable { background: var(--carte); border: 1px solid var(--bord); border-radius: var(--rayon); padding: 0 12px; margin-bottom: 10px; }
+.pliable summary { padding: 13px 0; cursor: pointer; font-weight: 600; list-style: none; display: flex; align-items: center; gap: 6px; }
+.pliable summary::-webkit-details-marker { display: none; }
+.pliable summary::after { content: "›"; margin-left: auto; font-size: 1.3rem; color: var(--gris); transition: transform .15s; }
+.pliable[open] summary::after { transform: rotate(90deg); }
+.pliable > .sous { margin: 0 0 8px; }
+.liste-simple { list-style: none; margin: 0 0 6px; padding: 0; }
+.panier .art-btn { text-decoration: line-through; color: var(--gris); }
+/* au magasin : grandes zones à toucher */
+.progression { height: 8px; background: var(--vert-clair); border-radius: 999px; overflow: hidden; margin-top: 12px; }
+.progression div { height: 100%; background: var(--vert); transition: width .3s; }
+.magasin .art-btn { padding: 15px 0; font-size: 1.05rem; }
+.rond { width: 34px; height: 34px; flex: none; border-radius: 50%; border: 2px solid var(--vert); background: none; cursor: pointer; order: -1; }
+.rond:active { background: var(--vert-clair); }
+.magasin li { transition: opacity .2s, transform .2s; }
+.magasin li.sort { opacity: 0; transform: translateX(40px); }
+.magasin li.sort .rond { background: var(--vert); }
+/* fiche détail */
+.detail-recettes { list-style: none; padding: 0; margin: 0 0 6px; }
+.detail-recettes li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--bord); font-size: .92rem; }
+.detail-recettes b { white-space: nowrap; }
+#feuille-contenu h3 { font-size: .95rem; margin: 18px 0 6px; }
+#feuille-contenu select { width: 100%; }
+/* toast avec « Annuler » */
+#toast { display: flex; align-items: center; gap: 14px; }
+#toast.cache { display: none; }
+#toast .annuler { background: none; border: 0; color: #9fd39a; font: inherit; font-weight: 700; padding: 4px; cursor: pointer; }

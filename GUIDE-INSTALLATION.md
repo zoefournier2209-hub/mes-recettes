@@ -72,8 +72,13 @@ Une fois l'import fait, vous pouvez supprimer le fichier de votre téléphone.
   - Une recette ne revient jamais à moins de 3 semaines d'écart.
 - **🛒 Courses** : la liste se construit toute seule à partir du planning de la semaine.
   - Les quantités identiques sont additionnées (g et kg, ml et l, cuillères…) et les articles sont classés par rayon.
-  - Cochez au fur et à mesure, ajoutez vos propres articles (papier toilette…) et partagez la liste par message.
-  - **⇄** : change le rayon d'un article ; l'appli s'en souviendra.
+  - **🏠 Préparer** (à la maison) : touchez « J'ai déjà » sur ce que vous avez. Ce que vous avez indiqué dans
+    🧺 Avec ce que j'ai est reconnu automatiquement. Sel, épices, huile… sont rangés à part dans « À vérifier ».
+  - **🛒 Au magasin** : grandes cases à toucher, seulement ce qui reste à acheter ; un article touché part dans
+    « Dans le panier » (bouton « Annuler » quelques secondes). L'écran reste allumé.
+  - Touchez un article pour voir les recettes concernées, changer la quantité ou le rayon.
+  - Ajoutez vos propres articles (papier toilette…) ; « ☆ Mes habituels » les propose chaque semaine d'un geste.
+  - **⋯** : partager ce qui reste à acheter, vider le panier, gérer vos habituels.
 - **📖 Recettes** : recherche par nom ou ingrédient, filtres par catégorie, temps et favoris (★).
   - **🧺 Avec ce que j'ai** : indiquez ce que vous avez dans le frigo et les placards. L'appli propose les recettes qui
     utilisent ces ingrédients, en commençant par celles où il manque le moins de choses, et affiche ce qui manque.

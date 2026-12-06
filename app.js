@@ -60,6 +60,8 @@ const S = {
   reglages: {
     portions: 2,
     placard: { items: [], bases: true, cat: "", manqueMax: 3, tous: true },
+    modeCourses: "preparer", // ou "magasin"
+    habituels: [],       // articles ajoutés souvent : [{texte}]
     rayonsPerso: {},     // nom normalisé -> rayon choisi à la main
     tirage: { catsMidi: [], catsSoir: [], memeCats: true, tempsMax: 0, favoris: false, avec: "", sans: "",
               jours: [0, 1, 2, 3, 4, 5, 6], repas: ["midi", "soir"], remplacer: false },
@@ -68,6 +70,7 @@ const S = {
   filtres: { q: "", cat: "", ing: "", tempsMax: 0, favoris: false },
   modeRecettes: "toutes", // ou "placard" : recettes faisables avec ce que j'ai
   placardOuvert: new Set(), // catégories dépliées dans "choisir par catégorie"
+  coursesOuvert: new Set(), // sections repliables ouvertes dans la liste de courses
   parRayon: new Map(),
   suggestions: [],
   choix: null,           // { semaine, cle } quand on choisit une recette pour un créneau
@@ -368,6 +371,7 @@ function aller(vue) {
   const v = VUES[vue];
   $("#titre-vue").textContent = v.titre;
   $("#vue").innerHTML = S.recettes.length || vue === "reglages" ? v.rendu() : ecranAccueilVide();
+  gererEcran();
   $("#vue").scrollTop = 0;
   window.scrollTo(0, 0);
   if (v.apres) v.apres();
@@ -823,12 +827,14 @@ function listeCourses(semaine) {
       const cle = cleNom(nom);
       if (!cle) continue;
       let it = items.get(cle);
-      if (!it) items.set(cle, it = { cle, nom, rayon: rayonDe(nom), familles: {}, autres: {}, sansQte: false, recettes: new Set() });
+      if (!it) items.set(cle, it = { cle, nom, rayon: rayonDe(nom), familles: {}, autres: {}, sansQte: false, recettes: new Set(), details: [] });
       it.recettes.add(r.titre);
-      if (i.quantite == null) { it.sansQte = true; continue; }
+      if (i.quantite == null) { it.sansQte = true; it.details.push({ titre: r.titre, txt: "selon recette" }); continue; }
       let q = (i.quantite_max || i.quantite) * f;   // fourchette : on prend le haut pour ne pas en manquer
       if (/^(une )?dizaines? de/i.test(brut)) q *= 10;
       if (/^(une )?douzaines? de/i.test(brut)) q *= 12;
+      { const qa = FAMILLES[unite] ? (q < 10 ? Math.round(q * 10) / 10 : Math.round(q)) : arrondiCompte(q);   // ½ avocat plutôt que 0,1
+        it.details.push({ titre: r.titre, txt: fmtQte(qa, null, unite ? pluriel(unite, qa) : "") }); }
       let fam = FAMILLES[unite];
       if (fam && fam[0] === "g" && LIQUIDES.test(cleNom(nom))) fam = ["ml", fam[1]];  // 1 g d'eau ou de lait = 1 ml
       if (fam) it.familles[fam[0]] = (it.familles[fam[0]] || 0) + q * fam[1];
@@ -843,96 +849,293 @@ function listeCourses(semaine) {
   return [...items.values()];
 }
 
+/* ---- état d'une semaine de courses : cochés (dans le panier), déjà à la maison, ajouts manuels, quantités modifiées */
+function etatCourses(sem) {
+  const e = S.courses[sem] || (S.courses[sem] = {});
+  e.coches ||= {}; e.manuels ||= []; e.maison ||= {}; e.qtePerso ||= {};
+  return e;
+}
+
+/* tous les articles de la semaine, avec leur statut ; gardés dans ARTICLES pour les boutons (par numéro) */
+let ARTICLES = [];
+function articlesCourses(sem) {
+  const etat = etatCourses(sem);
+  const termes = S.reglages.placard.items.map(cleNom).filter(Boolean);
+  const l = listeCourses(sem);
+  for (const m of etat.manuels) l.push({ cle: "m:" + m.id, nom: m.texte, qte: "", rayon: m.rayon, manuel: m.id, recettes: new Set(), details: [] });
+  for (const it of l) {
+    if (etat.qtePerso[it.cle] != null) { it.qteCalc = it.qte; it.qte = etat.qtePerso[it.cle]; }
+    // déjà à la maison : choix fait ici, sinon d'après « Avec ce que j'ai »
+    it.maison = it.cle in etat.maison ? (etat.maison[it.cle] ? "oui" : "")
+      : !it.manuel && termes.length && disponible(it.cle, termes, false) ? "placard" : "";
+    it.coche = !!etat.coches[it.cle];
+    it.base = it.rayon.startsWith("Placard");
+  }
+  l.sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+  ARTICLES = l;
+  return { etat, l };
+}
+
+function ligneArticle(it, bouton) {
+  const i = ARTICLES.indexOf(it);
+  return `<li><button class="art-btn" onclick="detailArticle(${i})"><span class="nom-art">${h(it.nom)}</span>
+      <b class="qte">${h(it.qte)}${it.sansQte && it.qte ? " <i>+ selon recette</i>" : !it.qte && it.sansQte ? "<i>selon recette</i>" : ""}</b></button>
+    ${bouton(i)}</li>`;
+}
+
+function blocsRayons(liste, bouton) {
+  let html = "";
+  for (const [rayon, emoji] of RAYONS) {
+    const l = liste.filter((x) => (RAYONS.some(([r]) => r === x.rayon) ? x.rayon : "Autres") === rayon);
+    if (!l.length) continue;
+    html += `<section class="rayon"><h3>${emoji} ${h(rayon)} <span class="nb">${l.length}</span></h3><ul>${l.map((it) => ligneArticle(it, bouton)).join("")}</ul></section>`;
+  }
+  return html;
+}
+
 VUES.courses = {
   titre: "Liste de courses",
   rendu() {
     const sem = S.semaine;
-    const etat = S.courses[sem] || (S.courses[sem] = { coches: {}, manuels: [], masquer: false });
-    const items = listeCourses(sem);
+    const { etat, l } = articlesCourses(sem);
     const nbRepas = Object.keys(S.planning[sem] || {}).length;
-    const parRayon = new Map(RAYONS.map(([r]) => [r, []]));
-    for (const it of items) parRayon.get(it.rayon)?.push({ ...it, auto: true }) ?? parRayon.get("Autres").push(it);
-    for (const m of etat.manuels) parRayon.get(m.rayon)?.push({ cle: "m:" + m.id, nom: m.texte, qte: "", manuel: m.id, recettes: new Set() });
-    const total = items.length + etat.manuels.length;
-    const coches = [...items.map((i) => i.cle), ...etat.manuels.map((m) => "m:" + m.id)].filter((k) => etat.coches[k]).length;
+    const magasin = S.reglages.modeCourses === "magasin";
     let html = `<div class="nav-semaine">
-      <button class="icone" onclick="changerSemaine(-7)">‹</button><b>${h(titreSemaine(sem))}</b>
-      <button class="icone" onclick="changerSemaine(7)">›</button></div>
-      <p class="sous">${nbRepas ? `Générée à partir des ${nbRepas} repas du planning, quantités ajustées au nombre de personnes.` : "Aucun repas au planning cette semaine."}
-      ${total ? ` · ${coches}/${total} cochés` : ""}</p>
-      <form class="ajout-manuel" onsubmit="ajouterManuel(event)">
-        <input name="texte" placeholder="Ajouter un article (ex. papier toilette)" required>
-        <select name="rayon">${RAYONS.map(([r, e]) => `<option ${r === "Autres" ? "selected" : ""} value="${h(r)}">${e} ${h(r)}</option>`).join("")}</select>
-        <button class="bouton principal">＋</button>
-      </form>
-      <div class="actions">
-        <label class="ligne"><input type="checkbox" ${etat.masquer ? "checked" : ""} onchange="masquerCoches(this.checked)"> Masquer les articles cochés</label>
-        ${total ? `<button class="bouton petit" onclick="partagerCourses()">📤 Partager</button>
-        <button class="bouton petit" onclick="decocherTout()">Tout décocher</button>` : ""}
+      <button class="icone" onclick="changerSemaine(-7)" aria-label="Semaine précédente">‹</button><b>${h(titreSemaine(sem))}</b>
+      <button class="icone" onclick="changerSemaine(7)" aria-label="Semaine suivante">›</button></div>
+      <div class="barre-courses">
+        <div class="segments">
+          <button class="${magasin ? "" : "on"}" onclick="modeCourses('preparer')">🏠 Préparer</button>
+          <button class="${magasin ? "on" : ""}" onclick="modeCourses('magasin')">🛒 Au magasin</button>
+        </div>
+        <button class="icone menu-courses" onclick="menuCourses()" aria-label="Plus d'options">⋯</button>
       </div>`;
-    for (const [rayon, emoji] of RAYONS) {
-      let l = parRayon.get(rayon);
-      if (!l.length) continue;
-      l.sort((a, b) => (!!etat.coches[a.cle] - !!etat.coches[b.cle]) || a.nom.localeCompare(b.nom, "fr"));
-      if (etat.masquer) l = l.filter((x) => !etat.coches[x.cle]);
-      if (!l.length) continue;
-      html += `<section class="rayon ${rayon.startsWith("Placard") ? "placard" : ""}"><h3>${emoji} ${h(rayon)}</h3><ul>`;
-      for (const it of l) {
-        const fait = !!etat.coches[it.cle];
-        html += `<li class="${fait ? "fait" : ""}">
-          <label><input type="checkbox" ${fait ? "checked" : ""} onchange="cocher('${h(it.cle)}', this.checked)">
-          <span class="art"><span class="nom-art">${h(it.nom)}</span><b class="qte">${h(it.qte)}${it.sansQte && it.qte ? " <i>+ selon recette</i>" : ""}</b>
-          ${it.recettes.size ? `<small>${h([...it.recettes].join(" · "))}</small>` : ""}</span></label>
-          ${it.manuel ? `<button class="icone" onclick="supprimerManuel('${it.manuel}')" aria-label="Supprimer">✕</button>`
-            : `<button class="icone petit-rayon" onclick="changerRayon('${h(it.cle)}', '${h(it.nom)}')" aria-label="Changer de rayon">⇄</button>`}
-        </li>`;
-      }
-      html += `</ul></section>`;
+    if (!l.length) {
+      return html + `<p class="sous">${nbRepas ? "Les repas de la semaine n'ont pas d'ingrédients." : "Aucun repas au planning cette semaine : ajoutez-en dans 📅 Semaine, ou des articles ci-dessous."}</p>`
+        + (magasin ? "" : formAjout() + puceHabituels(l));
     }
-    return html;
+    return html + (magasin ? vueMagasin(l) : vuePreparer(l, nbRepas));
   },
 };
 
-async function cocher(cle, v) {
-  const e = S.courses[S.semaine];
-  if (v) e.coches[cle] = true; else delete e.coches[cle];
+function formAjout() {
+  const sugg = [...new Set([...S.reglages.habituels.map((x) => x.texte), ...S.suggestions])];
+  return `<form class="ajout-courses" onsubmit="ajouterManuel(event)">
+      <input name="texte" list="sugg-courses" placeholder="Ajouter un article (ex. papier toilette)" autocomplete="off" required>
+      <button class="bouton principal" aria-label="Ajouter">＋</button></form>
+    <datalist id="sugg-courses">${sugg.map((n) => `<option value="${h(n)}">`).join("")}</datalist>`;
+}
+
+function puceHabituels(l) {
+  const hab = S.reglages.habituels;
+  if (!hab.length) return `<p class="sous astuce">💡 Pour retrouver chaque semaine le papier toilette, le café… : touchez un article ajouté, puis « ☆ Mes habituels ».</p>`;
+  const dans = new Set(l.filter((x) => x.manuel).map((x) => cleNom(x.nom)));
+  return `<div class="habituels"><span class="titre-hab">Mes habituels</span><div class="puces">${hab.map((x, i) => dans.has(cleNom(x.texte))
+    ? `<span class="puce on">✓ ${h(x.texte)}</span>`
+    : `<button class="puce" onclick="ajouterHabituel(${i})">＋ ${h(x.texte)}</button>`).join("")}</div></div>`;
+}
+
+function vuePreparer(l, nbRepas) {
+  const aAcheter = l.filter((x) => !x.maison && !x.base);
+  const aVerifier = l.filter((x) => !x.maison && x.base);
+  const maison = l.filter((x) => x.maison);
+  const jai = (i) => `<button class="bouton petit jai" onclick="basculerMaison(${i}, true)">🏠 J'ai déjà</button>`;
+  return `<p class="sous">${nbRepas} repas planifié${nbRepas > 1 ? "s" : ""}. Touchez <b>🏠 J'ai déjà</b> pour ce que vous avez à la maison,
+      et un article pour voir le détail. Puis passez en <b>🛒 Au magasin</b>.</p>
+    ${formAjout()}${puceHabituels(l)}
+    <p class="resume">🛒 <b>${aAcheter.length}</b> à acheter${aVerifier.length ? ` · 🧂 ${aVerifier.length} à vérifier` : ""}${maison.length ? ` · 🏠 ${maison.length} déjà à la maison` : ""}</p>
+    ${blocsRayons(aAcheter, jai)}
+    ${aVerifier.length ? `<details class="pliable" ${S.coursesOuvert.has("verif") ? "open" : ""} ontoggle="basculerPli(this,'verif')">
+      <summary>🧂 À vérifier dans vos placards <span class="nb">${aVerifier.length}</span></summary>
+      <p class="sous">Sel, épices, huile… souvent déjà là. Il en manque ? Laissez-le : il sera aussi dans la liste du magasin.</p>
+      <ul class="liste-simple">${aVerifier.map((it) => ligneArticle(it, jai)).join("")}</ul></details>` : ""}
+    ${maison.length ? `<details class="pliable" ${S.coursesOuvert.has("maison") ? "open" : ""} ontoggle="basculerPli(this,'maison')">
+      <summary>🏠 Déjà à la maison <span class="nb">${maison.length}</span></summary>
+      <ul class="liste-simple">${maison.map((it) => ligneArticle(it, (i) =>
+        `${it.maison === "placard" ? `<small class="source">d'après 🧺</small>` : ""}<button class="bouton petit" onclick="basculerMaison(${i}, false)">Remettre</button>`)).join("")}</ul></details>` : ""}`;
+}
+
+function vueMagasin(l) {
+  const restants = l.filter((x) => !x.maison && !x.coche);
+  const panier = l.filter((x) => !x.maison && x.coche);
+  const total = restants.length + panier.length;
+  const pct = total ? Math.round(panier.length / total * 100) : 0;
+  const coche = (i) => `<button class="rond" onclick="mettreAuPanier(${i}, this)" aria-label="Dans le panier"></button>`;
+  return `<div class="progression"><div style="width:${pct}%"></div></div>
+    <p class="resume">${restants.length ? `Il reste <b>${restants.length}</b> article${restants.length > 1 ? "s" : ""} · ${panier.length}/${total} dans le panier`
+      : "🎉 Tout est dans le panier !"}${"wakeLock" in navigator ? ` · <span class="sous">écran toujours allumé</span>` : ""}</p>
+    <div class="magasin">${blocsRayons(restants.filter((x) => !x.base), coche)}
+    ${restants.some((x) => x.base) ? `<section class="rayon"><h3>🧂 Si vous en manquez <span class="nb">${restants.filter((x) => x.base).length}</span></h3>
+      <ul>${restants.filter((x) => x.base).map((it) => ligneArticle(it, coche)).join("")}</ul></section>` : ""}</div>
+    <button class="bouton large" onclick="ajoutRapide()">＋ Ajouter un article</button>
+    ${panier.length ? `<details class="pliable" ${S.coursesOuvert.has("panier") ? "open" : ""} ontoggle="basculerPli(this,'panier')">
+      <summary>🧺 Dans le panier <span class="nb">${panier.length}</span></summary>
+      <ul class="liste-simple panier">${panier.map((it) => ligneArticle(it, (i) =>
+        `<button class="bouton petit" onclick="retirerDuPanier(${i})">Retirer</button>`)).join("")}</ul></details>` : ""}`;
+}
+
+/* ---- actions */
+function basculerPli(el, k) { if (el.open) S.coursesOuvert.add(k); else S.coursesOuvert.delete(k); }
+
+async function modeCourses(m) {
+  S.reglages.modeCourses = m;
+  await sauver("reglages"); aller("courses"); window.scrollTo(0, 0);
+}
+
+/* écran allumé pendant les courses (si le téléphone le permet) */
+let verrouEcran = null;
+async function gererEcran() {
+  const veut = vueCourante === "courses" && S.reglages.modeCourses === "magasin" && document.visibilityState === "visible";
+  try {
+    if (veut && !verrouEcran && navigator.wakeLock) {
+      verrouEcran = await navigator.wakeLock.request("screen");
+      verrouEcran.addEventListener("release", () => { verrouEcran = null; });
+    } else if (!veut && verrouEcran) { await verrouEcran.release(); verrouEcran = null; }
+  } catch (e) { verrouEcran = null; }
+}
+document.addEventListener("visibilitychange", gererEcran);
+
+async function basculerMaison(i, v) {
+  const it = ARTICLES[i]; if (!it) return;
+  const e = etatCourses(S.semaine);
+  e.maison[it.cle] = v;
+  await sauver("courses"); rafraichir();
+  if (v) toastAnnuler(`« ${it.nom} » : déjà à la maison`, async () => { delete e.maison[it.cle]; await sauver("courses"); rafraichir(); });
+}
+
+async function mettreAuPanier(i, bouton) {
+  const it = ARTICLES[i]; if (!it) return;
+  const li = bouton && bouton.closest("li");
+  if (li) { li.classList.add("sort"); await new Promise((r) => setTimeout(r, 220)); }
+  const e = etatCourses(S.semaine);
+  e.coches[it.cle] = true;
+  await sauver("courses"); rafraichir();
+  toastAnnuler(`✓ ${it.nom}`, async () => { delete e.coches[it.cle]; await sauver("courses"); rafraichir(); });
+}
+async function retirerDuPanier(i) {
+  const it = ARTICLES[i]; if (!it) return;
+  delete etatCourses(S.semaine).coches[it.cle];
   await sauver("courses"); rafraichir();
 }
-async function masquerCoches(v) { S.courses[S.semaine].masquer = v; await sauver("courses"); rafraichir(); }
-async function decocherTout() { S.courses[S.semaine].coches = {}; await sauver("courses"); rafraichir(); }
+
+function toastAnnuler(msg, annuler) {
+  const t = $("#toast");
+  t.innerHTML = `<span>${h(msg)}</span><button class="annuler">Annuler</button>`;
+  t.querySelector("button").onclick = () => { t.classList.add("cache"); annuler(); };
+  t.classList.remove("cache");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.add("cache"), 4000);
+}
+
+async function ajouterArticle(texte) {
+  texte = texte.trim(); if (!texte) return;
+  const e = etatCourses(S.semaine);
+  if (e.manuels.some((m) => cleNom(m.texte) === cleNom(texte))) return toast(`« ${texte} » est déjà dans la liste.`);
+  e.manuels.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), texte, rayon: rayonDe(texte) });
+  await sauver("courses");
+}
 async function ajouterManuel(ev) {
   ev.preventDefault();
-  const fd = new FormData(ev.target);
-  S.courses[S.semaine].manuels.push({ id: Date.now().toString(36), texte: fd.get("texte").trim(), rayon: fd.get("rayon") });
-  await sauver("courses"); rafraichir();
+  for (const x of ev.target.texte.value.split(",")) await ajouterArticle(x);
+  rafraichir();
+  const champ = $(".ajout-courses input"); if (champ) champ.focus();
 }
-async function supprimerManuel(id) {
-  const e = S.courses[S.semaine];
-  e.manuels = e.manuels.filter((m) => m.id !== id);
-  delete e.coches["m:" + id];
-  await sauver("courses"); rafraichir();
+async function ajouterHabituel(i) { const x = S.reglages.habituels[i]; if (x) { await ajouterArticle(x.texte); rafraichir(); } }
+function ajoutRapide() {
+  ouvrirFeuille(`<h2>Ajouter un article</h2>
+    <form onsubmit="ajouterManuel(event); fermerFeuille()" class="ajout-courses">
+      <input name="texte" placeholder="ex. papier toilette" autocomplete="off" required><button class="bouton principal">＋</button></form>
+    <p class="sous">Le rayon est choisi automatiquement ; vous pourrez le changer en touchant l'article.</p>`);
+  setTimeout(() => $("#feuille-contenu input").focus(), 50);
 }
-function changerRayon(cle, nom) {
-  ouvrirFeuille(`<h2>Rayon pour « ${h(nom)} »</h2><p class="sous">Ce choix sera retenu pour les prochaines listes.</p>
-    <div class="liste-rayons">${RAYONS.map(([r, e]) => `<button class="bouton large" onclick="fixerRayon('${h(cle)}', this.dataset.r)" data-r="${h(r)}">${e} ${h(r)}</button>`).join("")}</div>`);
+
+/* ---- fiche détail d'un article */
+function detailArticle(i) {
+  const it = ARTICLES[i]; if (!it) return;
+  const hab = it.manuel && S.reglages.habituels.some((x) => cleNom(x.texte) === cleNom(it.nom));
+  ouvrirFeuille(`<h2>${h(it.nom)}</h2>
+    ${it.details.length ? `<h3>Pour quelles recettes</h3><ul class="detail-recettes">${it.details.map((d) =>
+      `<li><span>${h(d.titre)}</span><b>${h(d.txt)}</b></li>`).join("")}</ul>
+      <p class="sous">Total calculé : <b>${h(it.qteCalc ?? it.qte) || "selon recette"}</b></p>` : ""}
+    <h3>Quantité à acheter</h3>
+    <form class="ajout-courses" onsubmit="fixerQuantite(event, ${i})">
+      <input name="q" value="${h(it.qte)}" placeholder="ex. 1 boîte, 500 g…" autocomplete="off">
+      <button class="bouton principal">OK</button></form>
+    ${it.qteCalc != null ? `<button class="bouton lien" onclick="fixerQuantite(null, ${i})">Revenir à la quantité calculée (${h(it.qteCalc)})</button>` : ""}
+    <h3>Rayon</h3>
+    <select onchange="changerRayonArticle(${i}, this.value)">${RAYONS.map(([r, e]) =>
+      `<option value="${h(r)}" ${r === it.rayon ? "selected" : ""}>${e} ${h(r)}</option>`).join("")}</select>
+    <div class="actions">
+      ${it.maison ? `<button class="bouton" onclick="fermerFeuille(); basculerMaison(${i}, false)">Remettre dans la liste</button>`
+        : `<button class="bouton" onclick="fermerFeuille(); basculerMaison(${i}, true)">🏠 Je l'ai déjà</button>`}
+      ${it.manuel ? `<button class="bouton" onclick="basculerHabituel(${i})">${hab ? "★ Retirer de mes habituels" : "☆ Mes habituels"}</button>
+        <button class="bouton danger" onclick="supprimerManuel(${i})">🗑 Supprimer</button>` : ""}
+    </div>`);
 }
-async function fixerRayon(cle, r) { S.reglages.rayonsPerso[cle] = r; await sauver("reglages"); fermerFeuille(); rafraichir(); }
+async function fixerQuantite(ev, i) {
+  if (ev) ev.preventDefault();
+  const it = ARTICLES[i]; if (!it) return;
+  const e = etatCourses(S.semaine), v = ev ? ev.target.q.value.trim() : "";
+  if (!v || v === it.qteCalc) delete e.qtePerso[it.cle]; else e.qtePerso[it.cle] = v;
+  await sauver("courses"); fermerFeuille(); rafraichir();
+}
+async function changerRayonArticle(i, r) {
+  const it = ARTICLES[i]; if (!it) return;
+  if (it.manuel) etatCourses(S.semaine).manuels.find((m) => m.id === it.manuel).rayon = r;
+  S.reglages.rayonsPerso[cleNom(it.nom)] = r;   // retenu pour les prochaines listes
+  await sauver("courses", "reglages"); fermerFeuille(); rafraichir();
+  toast(`Rangé dans « ${r} »`);
+}
+async function basculerHabituel(i) {
+  const it = ARTICLES[i]; if (!it) return;
+  const hab = S.reglages.habituels, k = hab.findIndex((x) => cleNom(x.texte) === cleNom(it.nom));
+  if (k >= 0) hab.splice(k, 1); else hab.push({ texte: it.nom });
+  await sauver("reglages"); detailArticle(i); rafraichir();
+}
+async function supprimerManuel(i) {
+  const it = ARTICLES[i]; if (!it) return;
+  const e = etatCourses(S.semaine);
+  e.manuels = e.manuels.filter((m) => m.id !== it.manuel);
+  delete e.coches[it.cle]; delete e.maison[it.cle];
+  await sauver("courses"); fermerFeuille(); rafraichir();
+}
+
+/* ---- menu ⋯ */
+function menuCourses() {
+  const hab = S.reglages.habituels;
+  ouvrirFeuille(`<h2>Liste de courses</h2>
+    <div class="liste-rayons">
+      <button class="bouton large" onclick="fermerFeuille(); partagerCourses()">📤 Partager ce qui reste à acheter</button>
+      <button class="bouton large" onclick="viderPanier()">🧺 Vider le panier (tout décocher)</button>
+      <button class="bouton large" onclick="oublierMaison()">🏠 Tout remettre dans la liste</button>
+    </div>
+    <h3>Mes habituels</h3>
+    ${hab.length ? `<div class="puces">${hab.map((x, k) =>
+      `<span class="puce on">${h(x.texte)} <button onclick="retirerHabituel(${k})" aria-label="Retirer">✕</button></span>`).join("")}</div>`
+      : `<p class="sous">Aucun pour l'instant. Touchez un article ajouté à la main, puis « ☆ Mes habituels ».</p>`}`);
+}
+async function retirerHabituel(k) { S.reglages.habituels.splice(k, 1); await sauver("reglages"); menuCourses(); rafraichir(); }
+async function viderPanier() { etatCourses(S.semaine).coches = {}; await sauver("courses"); fermerFeuille(); rafraichir(); toast("Panier vidé"); }
+async function oublierMaison() {
+  if (!confirm("Remettre dans la liste tous les articles marqués « déjà à la maison » ?\n(Ceux venant de 🧺 Avec ce que j'ai resteront marqués.)")) return;
+  etatCourses(S.semaine).maison = {}; await sauver("courses"); fermerFeuille(); rafraichir();
+}
 
 async function partagerCourses() {
-  const sem = S.semaine, etat = S.courses[sem];
-  const items = listeCourses(sem);
-  let txt = `Courses — ${titreSemaine(sem)}\n`;
-  for (const [rayon] of RAYONS) {
-    const l = items.filter((i) => i.rayon === rayon && !etat.coches[i.cle]).map((i) => `- ${i.nom}${i.qte ? " : " + i.qte : ""}`)
-      .concat(etat.manuels.filter((m) => m.rayon === rayon && !etat.coches["m:" + m.id]).map((m) => `- ${m.texte}`));
-    if (l.length) txt += `\n${rayon}\n${l.join("\n")}\n`;
+  const { l } = articlesCourses(S.semaine);
+  const reste = l.filter((x) => !x.maison && !x.coche);
+  if (!reste.length) return toast("Rien à acheter : tout est coché ou déjà à la maison.");
+  let txt = `🛒 Courses — ${titreSemaine(S.semaine)}\n`;
+  for (const [rayon, emoji] of RAYONS) {
+    const r = reste.filter((i) => (RAYONS.some(([x]) => x === i.rayon) ? i.rayon : "Autres") === rayon);
+    if (r.length) txt += `\n${emoji} ${rayon.startsWith("Placard") ? "Si vous en manquez" : rayon}\n${r.map((i) => `☐ ${i.nom}${i.qte ? " : " + i.qte : ""}`).join("\n")}\n`;
   }
   if (navigator.share) { try { await navigator.share({ title: "Liste de courses", text: txt }); } catch (e) { /* annulé */ } }
   else { await navigator.clipboard.writeText(txt); toast("Liste copiée : vous pouvez la coller dans un message."); }
 }
 
 /* ---------------------------------------------------------------------- Réglages / sauvegarde */
-const VERSION_APPLI = "6 (tous les ingrédients choisis)";
+const VERSION_APPLI = "7 (nouvelle liste de courses)";
 
 async function forcerMiseAJour() {
   if (!navigator.onLine) return toast("Connectez-vous à Internet pour mettre à jour.");
