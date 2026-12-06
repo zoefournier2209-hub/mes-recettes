@@ -372,6 +372,7 @@ function aller(vue) {
   $("#titre-vue").textContent = v.titre;
   $("#vue").innerHTML = S.recettes.length || vue === "reglages" ? v.rendu() : ecranAccueilVide();
   gererEcran();
+  const catOn = $(".cat-rond.on"); if (catOn && catOn.previousElementSibling) catOn.parentNode.scrollLeft = catOn.offsetLeft - 120;
   $("#vue").scrollTop = 0;
   window.scrollTo(0, 0);
   if (v.apres) v.apres();
@@ -381,6 +382,8 @@ function rafraichir() { const y = window.scrollY; aller(vueCourante); window.scr
 
 function ecranAccueilVide() {
   return `<section class="carte vide-accueil">
+    <p class="slogan"><span style="background:var(--lilas)">Planifier</span><span style="background:var(--peche)">sa semaine</span>
+      <span style="background:var(--citron)">sans</span><span style="background:var(--ciel)">se prendre la tête</span></p>
     <h2>Bienvenue 👋</h2>
     <p>Pour commencer, importez le fichier de recettes <b>recettes-fee-stephanie.json</b>.
     Il ne sera demandé qu'une seule fois : ensuite tout reste sur votre téléphone, même hors connexion.</p>
@@ -425,7 +428,7 @@ function creneau(sem, cle, lib, c) {
     <div class="creneau-recette" onclick="ouvrirRecette('${h(r.id)}', '${cle}')">
       ${photo(r.id, "mini")}
       <div><div class="titre-recette">${h(r.titre)}</div>
-      <div class="sous">${r.temps_total_min != null ? "⏱ " + r.temps_total_min + " min" : ""}</div></div>
+      <div class="sous">${r.temps_total_min != null ? `<span class="pill lilas">🕒 ${dureeLisible(r.temps_total_min)}</span>` : ""}</div></div>
     </div>
     <div class="outils-creneau">
       <div class="portions"><button onclick="changerPortions('${cle}',-1)" aria-label="Moins">−</button>
@@ -567,21 +570,32 @@ function bandeauChoix() {
 }
 function modeRecettes(m) { S.modeRecettes = m; limiteListe = 40; rafraichir(); }
 
+/* une photo par catégorie : la première recette de la catégorie */
+let photoCats = null;
+function ronds(cat) {
+  if (!photoCats) {
+    photoCats = new Map();
+    for (const r of S.recettes) for (const c of r.categories_index) if (!photoCats.has(c) && r.ingredients.length) photoCats.set(c, r.id);
+  }
+  const rond = (c, contenu, lib) => `<button class="cat-rond ${c === cat ? "on" : ""}" onclick="filtrer('cat', '${h(c)}'); window.scrollTo(0, 0)">
+    <span class="rond-img">${contenu}</span><span class="lib">${h(lib)}</span></button>`;
+  return rond("", "📖", "Toutes") + S.categories.map((c) => rond(c, photoCats.has(c) ? photo(photoCats.get(c)) : "🍽", c)).join("");
+}
+
 function vueToutes() {
     const f = S.filtres;
     const liste = S.recettes.filter((r) => correspond(r, f));
     return `
+      <div class="cats-rond">${ronds(f.cat)}</div>
       <div class="recherche">
         <input id="q" type="search" placeholder="Rechercher une recette…" value="${h(f.q)}" oninput="filtrer('q', this.value)">
-        <div class="filtres">
-          <select onchange="filtrer('cat', this.value)"><option value="">Toutes catégories</option>
-            ${S.categories.map((c) => `<option ${c === f.cat ? "selected" : ""}>${h(c)}</option>`).join("")}</select>
+        <div class="filtres trois">
           <select onchange="filtrer('tempsMax', +this.value)">${optionsTemps(f.tempsMax).replace("Peu importe", "Tout temps")}</select>
           <input type="search" placeholder="Ingrédient" value="${h(f.ing)}" onchange="filtrer('ing', this.value)">
           <button class="puce ${f.favoris ? "on" : ""}" onclick="filtrer('favoris', ${!f.favoris})">★ Favoris</button>
         </div>
       </div>
-      <p class="sous">${liste.length} recette${liste.length > 1 ? "s" : ""}</p>
+      <h2 class="grand-titre">${liste.length} recette${liste.length > 1 ? "s" : ""}${f.cat ? ` <small>${h(f.cat)}</small>` : ""}</h2>
       <div class="grille">${liste.slice(0, limiteListe).map(carteRecette).join("")}</div>
       ${liste.length > limiteListe ? `<button class="bouton large" onclick="limiteListe+=60;rafraichir()">Afficher plus</button>` : ""}`;
 }
@@ -698,13 +712,20 @@ async function retirerPlacard(i) { S.reglages.placard.items.splice(i, 1); await 
 async function viderPlacard() { if (!confirm("Effacer tous vos ingrédients ?")) return; S.reglages.placard.items = []; await sauver("reglages"); rafraichir(); }
 async function majPlacard(k, v) { S.reglages.placard[k] = v; limiteListe = 40; await sauver("reglages"); rafraichir(); }
 
+const TEINTES = ["lilas", "peche", "rose", "ciel", "citron"];
+function teinte(id) { let n = 0; for (const c of id) n = (n * 31 + c.charCodeAt(0)) >>> 0; return TEINTES[n % TEINTES.length]; }
+
 function carteRecette(r, extra = "") {
   const fav = S.favoris.has(r.id);
+  const nbIng = r.ingredients.filter((i) => !i.facultatif).length;
   return `<div class="carte-recette" onclick="${S.choix ? `choisirRecette('${h(r.id)}')` : `ouvrirRecette('${h(r.id)}')`}">
-    ${photo(r.id)}
-    ${fav ? `<span class="badge-fav">★</span>` : ""}
+    <div class="visuel" style="--teinte: var(--${teinte(r.id)})">${photo(r.id)}
+      ${r.categories_index[0] ? `<span class="tag-coin">🍴 ${h(r.categories_index[0])}</span>` : ""}
+      ${fav ? `<span class="badge-fav">★</span>` : ""}</div>
     <div class="titre-recette">${h(r.titre)}</div>
-    <div class="sous">${r.temps_total_min != null ? "⏱ " + r.temps_total_min + " min · " : ""}${h(r.categories_index[0] || "")}</div>
+    <div class="pills">${r.temps_total_min != null ? `<span class="pill lilas">🕒 ${dureeLisible(r.temps_total_min)}</span>` : ""}
+      ${nbIng ? `<span class="pill peche">🥕 ${nbIng} ingrédient${nbIng > 1 ? "s" : ""}</span>` : ""}
+      ${r.portions ? `<span class="pill citron">👤 ${r.portions}</span>` : ""}</div>
     ${extra}
   </div>`;
 }
@@ -731,6 +752,7 @@ async function choisirRecette(id) {
 
 /* ---------------------------------------------------------------------- Fiche recette */
 function ouvrirFeuille(html) {
+  $("#feuille-contenu").className = "";
   $("#feuille-contenu").innerHTML = `<button class="fermer icone" onclick="fermerFeuille()" aria-label="Fermer">✕</button>` + html;
   $("#feuille").classList.remove("cache");
   $("#feuille-contenu").scrollTop = 0;
@@ -754,11 +776,17 @@ function ouvrirRecette(id, cleCreneau, portions) {
   }
   const temps = [["Préparation", r.temps_preparation_min], ["Cuisson", r.temps_cuisson_min], ["Repos", r.temps_repos_min]]
     .filter(([, v]) => v != null).map(([l, v]) => `${l} ${dureeLisible(v)}`).join(" · ");
+  const nbIng = r.ingredients.filter((i) => !i.facultatif).length;
+  const infos = [["préparation", r.temps_preparation_min], ["cuisson", r.temps_cuisson_min], ["repos", r.temps_repos_min]].filter(([, v]) => v != null)
+    .map(([l, v]) => [l, dureeLisible(v)]);
+  if (!infos.length && r.temps_total_min != null) infos.push(["temps total", dureeLisible(r.temps_total_min)]);
+  infos.push(["ingrédients", nbIng || "–"]);
   ouvrirFeuille(`
     ${photo(r.id, "grande")}
     <h2>${h(r.titre)}</h2>
     <p class="sous">${h(r.categories_index.join(" · "))}</p>
-    <p>${temps || (r.temps_texte.length ? h(r.temps_texte.join(" · ")) : "<span class='sous'>Temps non indiqué</span>")}</p>
+    <div class="infos" style="grid-template-columns: repeat(${Math.min(infos.length, 4)}, 1fr)">${infos.slice(0, 4).map(([l, v]) => `<div><small>${l}</small><b>${h(v)}</b></div>`).join("")}</div>
+    ${!temps && r.temps_texte.length ? `<p class="sous">${h(r.temps_texte.join(" · "))}</p>` : ""}
     <div class="actions">
       <button class="bouton ${fav ? "on" : ""}" onclick="basculerFavori('${h(r.id)}')">${fav ? "★ Favori" : "☆ Favori"}</button>
       ${cleCreneau ? "" : `<button class="bouton principal" onclick="ajouterAuPlanning('${h(r.id)}')">📅 Planifier</button>`}
@@ -775,6 +803,7 @@ function ouvrirRecette(id, cleCreneau, portions) {
     <h3>Préparation</h3><ol class="etapes">${r.etapes.map((e) => `<li>${h(e)}</li>`).join("") || "<li class='sous'>Non trouvée sur la page</li>"}</ol>
     ${r.notes ? `<h3>Notes</h3><p>${h(r.notes)}</p>` : ""}
     <p><a href="${h(r.url)}" target="_blank" rel="noopener">Voir la recette sur le site de la Fée Stéphanie ↗</a></p>`);
+  $("#feuille-contenu").classList.add("fiche-recette");
 }
 function dureeLisible(m) { return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? " " + String(m % 60).padStart(2, "0") : ""}` : `${m} min`; }
 
@@ -1135,7 +1164,7 @@ async function partagerCourses() {
 }
 
 /* ---------------------------------------------------------------------- Réglages / sauvegarde */
-const VERSION_APPLI = "7 (nouvelle liste de courses)";
+const VERSION_APPLI = "8 (nouveau design)";
 
 async function forcerMiseAJour() {
   if (!navigator.onLine) return toast("Connectez-vous à Internet pour mettre à jour.");
@@ -1202,7 +1231,7 @@ async function importerRecettes(fichier) {
 }
 
 async function installerPaquet(data) {
-  await DB.vider("recettes"); await DB.vider("photos");
+  await DB.vider("recettes"); await DB.vider("photos"); photoCats = null;
   await DB.tx("recettes", "readwrite", (o) => { for (const r of data.recettes) o.put(r); });
   await DB.tx("photos", "readwrite", (o) => { for (const [k, v] of Object.entries(data.photos || {})) o.put(v, k); });
   await DB.put("kv", data.categories || [], "categories");
