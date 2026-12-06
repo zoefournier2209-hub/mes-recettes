@@ -1,8 +1,8 @@
 /* Service worker : garde l'application disponible hors connexion.
    Les recettes et photos sont dans IndexedDB, pas ici. */
-const VERSION = "mes-recettes-v1";
+const VERSION = "mes-recettes-v2";
 const FICHIERS = ["./", "index.html", "app.js", "style.css", "manifest.webmanifest",
-  "icones/icone-192.png", "icones/icone-512.png", "icones/icone-180.png"];
+  "icone-192.png", "icone-512.png", "icone-180.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FICHIERS)).then(() => self.skipWaiting()));
