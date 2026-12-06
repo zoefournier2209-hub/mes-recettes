@@ -80,6 +80,8 @@ Une fois l'import fait, vous pouvez supprimer le fichier de votre téléphone.
     Votre liste est gardée d'une fois sur l'autre.
     Pas besoin de taper : ouvrez « Choisir par catégorie » (Légumes, Pâtes et riz, Légumineuses…) et touchez
     les ingrédients que vous avez. Touchez à nouveau pour les retirer.
+    Par défaut, seules les recettes qui contiennent **tous** les ingrédients choisis s'affichent ; touchez
+    « Avec au moins un » pour élargir.
 
 ## Sauvegarder vos données
 

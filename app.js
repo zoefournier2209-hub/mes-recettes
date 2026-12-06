@@ -59,7 +59,7 @@ const S = {
   courses: {},           // { "2026-12-07": { coches: {cle:true}, manuels: [{id, texte, rayon}] } }
   reglages: {
     portions: 2,
-    placard: { items: [], bases: true, cat: "", manqueMax: 3 },
+    placard: { items: [], bases: true, cat: "", manqueMax: 3, tous: true },
     rayonsPerso: {},     // nom normalisé -> rayon choisi à la main
     tirage: { catsMidi: [], catsSoir: [], memeCats: true, tempsMax: 0, favoris: false, avec: "", sans: "",
               jours: [0, 1, 2, 3, 4, 5, 6], repas: ["midi", "soir"], remplacer: false },
@@ -602,13 +602,14 @@ function recettesFaisables() {
     if (!r._besoins.length) continue;
     if (p.cat && !r.categories_index.includes(p.cat)) continue;
     let utilises = 0;
-    const manque = [];
+    const manque = [], trouves = new Set();
     for (const b of r._besoins) {
       const d = disponible(b.cle, termes, p.bases);
-      if (d === "oui") utilises++;
+      if (d === "oui") { utilises++; termes.forEach((t, i) => { if (disponible(b.cle, [t], false)) trouves.add(i); }); }
       else if (!d) manque.push(b.nom);
     }
     if (!utilises) continue;                          // aucun de mes ingrédients : sans intérêt
+    if (p.tous && trouves.size < termes.length) continue;   // doit contenir chacun des ingrédients choisis
     if (p.manqueMax >= 0 && manque.length > p.manqueMax) continue;
     res.push({ r, utilises, manque });
   }
@@ -650,6 +651,10 @@ function vuePlacard() {
       <h4 class="titre-choix">Choisir par catégorie</h4>
       <div class="choix-categories">${parCategorie}</div>
       <label class="ligne"><input type="checkbox" ${p.bases ? "checked" : ""} onchange="majPlacard('bases', this.checked)"> J'ai toujours sel, poivre, huile et eau</label>
+      <div class="segments petit">
+        <button class="${p.tous ? "on" : ""}" onclick="majPlacard('tous', true)">Avec tous mes ingrédients</button>
+        <button class="${p.tous ? "" : "on"}" onclick="majPlacard('tous', false)">Avec au moins un</button>
+      </div>
       <div class="filtres">
         <select onchange="majPlacard('cat', this.value)"><option value="">Toutes catégories</option>
           ${S.categories.map((c) => `<option ${c === p.cat ? "selected" : ""}>${h(c)}</option>`).join("")}</select>
@@ -658,7 +663,8 @@ function vuePlacard() {
             .map(([v, l]) => `<option value="${v}" ${v === p.manqueMax ? "selected" : ""}>${l}</option>`).join("")}</select>
       </div>
     </section>
-    ${p.items.length ? `<p class="sous">${liste.length} recette${liste.length > 1 ? "s" : ""} · les plus faciles à faire d'abord. Les ingrédients facultatifs ne sont pas comptés.</p>
+    ${p.items.length ? `<p class="sous">${liste.length} recette${liste.length > 1 ? "s" : ""}${p.tous && p.items.length > 1 ? " contenant tous vos ingrédients" : ""} · les plus faciles à faire d'abord. Les ingrédients facultatifs ne sont pas comptés.</p>
+    ${!liste.length ? `<p class="sous">Aucune recette ne correspond. Essayez de retirer un ingrédient${p.manqueMax >= 0 ? ", de choisir « Peu importe » pour ce qui manque" : ""}${p.tous ? " ou « Avec au moins un »" : ""}.</p>` : ""}
     <div class="grille">${liste.slice(0, limiteListe).map(({ r, utilises, manque }) => carteRecette(r,
       `<div class="faisable ${manque.length ? "" : "complet"}">${manque.length
         ? `Il manque ${manque.length} : ${h(manque.slice(0, 4).join(", "))}${manque.length > 4 ? "…" : ""}`
@@ -926,7 +932,7 @@ async function partagerCourses() {
 }
 
 /* ---------------------------------------------------------------------- Réglages / sauvegarde */
-const VERSION_APPLI = "5 (catégories d'ingrédients)";
+const VERSION_APPLI = "6 (tous les ingrédients choisis)";
 
 async function forcerMiseAJour() {
   if (!navigator.onLine) return toast("Connectez-vous à Internet pour mettre à jour.");

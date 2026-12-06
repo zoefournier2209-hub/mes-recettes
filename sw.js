@@ -1,7 +1,7 @@
 /* Service worker : garde l'application disponible hors connexion.
    Les recettes et photos sont dans IndexedDB, pas ici. */
-const VERSION = "mes-recettes-v5";
-const FICHIERS = ["./", "index.html", "app.js", "app.js?v=5", "style.css", "style.css?v=5", "manifest.webmanifest",
+const VERSION = "mes-recettes-v6";
+const FICHIERS = ["./", "index.html", "app.js", "app.js?v=6", "style.css", "style.css?v=6", "manifest.webmanifest",
   "icone-192.png", "icone-512.png", "icone-180.png"];
 
 self.addEventListener("install", (e) => {

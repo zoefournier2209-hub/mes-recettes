@@ -150,3 +150,5 @@ input[type=search], input:not([type]), select { font: inherit; width: 100%; padd
 .choix-categories details[open] summary::after { transform: rotate(90deg); }
 .choix-categories .puces { padding: 0 0 12px; }
 .compte { background: var(--vert); color: #fff; border-radius: 999px; font-size: .75rem; padding: 1px 8px; }
+.segments.petit { margin: 10px 0 4px; }
+.segments.petit button { font-size: .88rem; min-height: 36px; padding: 7px 4px; }
