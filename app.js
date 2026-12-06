@@ -59,12 +59,15 @@ const S = {
   courses: {},           // { "2026-12-07": { coches: {cle:true}, manuels: [{id, texte, rayon}] } }
   reglages: {
     portions: 2,
+    placard: { items: [], bases: true, cat: "", manqueMax: 3 },
     rayonsPerso: {},     // nom normalisé -> rayon choisi à la main
     tirage: { catsMidi: [], catsSoir: [], memeCats: true, tempsMax: 0, favoris: false, avec: "", sans: "",
               jours: [0, 1, 2, 3, 4, 5, 6], repas: ["midi", "soir"], remplacer: false },
   },
   semaine: lundi(new Date()),
   filtres: { q: "", cat: "", ing: "", tempsMax: 0, favoris: false },
+  modeRecettes: "toutes", // ou "placard" : recettes faisables avec ce que j'ai
+  suggestions: [],
   choix: null,           // { semaine, cle } quand on choisit une recette pour un créneau
 };
 
@@ -87,15 +90,32 @@ async function charger() {
   S.favoris = new Set(fav || []);
   S.planning = plan || {};
   S.courses = crs || {};
-  if (reg) S.reglages = { ...S.reglages, ...reg, tirage: { ...S.reglages.tirage, ...(reg.tirage || {}) } };
+  if (reg) S.reglages = { ...S.reglages, ...reg, tirage: { ...S.reglages.tirage, ...(reg.tirage || {}) },
+    placard: { ...S.reglages.placard, ...(reg.placard || {}) } };
   preparerRecherche();
 }
 
 function preparerRecherche() {
+  const freq = new Map();
   for (const r of S.recettes) {
     r._q = norm(r.titre + " " + r.ingredients.map((i) => i.nom).join(" "));
     r._ing = norm(r.ingredients.map((i) => i.nom).join(" | "));
+    // ingrédients nécessaires (hors facultatifs), sous forme simplifiée pour la recherche "avec ce que j'ai"
+    const vus = new Map();
+    for (const i of r.ingredients) {
+      if (i.facultatif) continue;
+      const nom = nomCourses(i.quantite != null ? i.nom : (i.nom || i.texte));
+      const cle = cleNom(nom);
+      if (cle && !vus.has(cle)) vus.set(cle, nom);
+    }
+    r._besoins = [...vus].map(([cle, nom]) => ({ cle, nom }));
+    for (const { cle, nom } of r._besoins) {
+      const f = freq.get(cle) || { nom, n: 0 };
+      f.n++; freq.set(cle, f);
+    }
   }
+  S.suggestions = [...freq.values()].filter((f) => f.n > 1 && f.nom.length < 40)
+    .sort((a, b) => b.n - a.n).slice(0, 600).map((f) => f.nom);
 }
 
 /* ====================================================================== photos (chargées à l'affichage) */
@@ -491,11 +511,30 @@ let limiteListe = 40;
 VUES.recettes = {
   titre: "Recettes",
   rendu() {
+    const onglets = `<div class="segments">
+      <button class="${S.modeRecettes === "toutes" ? "on" : ""}" onclick="modeRecettes('toutes')">📖 Toutes</button>
+      <button class="${S.modeRecettes === "placard" ? "on" : ""}" onclick="modeRecettes('placard')">🧺 Avec ce que j'ai</button></div>`;
+    if (S.modeRecettes === "placard") return bandeauChoix() + onglets + vuePlacard();
+    return bandeauChoix() + onglets + vueToutes();
+  },
+  apres() {
+    const q = $("#q");
+    if (q && S.filtres.q && document.activeElement !== q && VUES.recettes._focus) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
+    const p = $("#ajout-placard");
+    if (p && VUES.recettes._focusPlacard) { p.focus(); VUES.recettes._focusPlacard = false; }
+  },
+};
+
+function bandeauChoix() {
+  return S.choix ? `<div class="bandeau-choix"><span>Choisissez la recette pour <b>${JOURS[+S.choix.cle[0]]} ${S.choix.cle.endsWith("midi") ? "midi" : "soir"}</b></span>
+      <button class="bouton petit" onclick="annulerChoix()">Annuler</button></div>` : "";
+}
+function modeRecettes(m) { S.modeRecettes = m; limiteListe = 40; rafraichir(); }
+
+function vueToutes() {
     const f = S.filtres;
     const liste = S.recettes.filter((r) => correspond(r, f));
-    const choix = S.choix ? `<div class="bandeau-choix"><span>Choisissez la recette pour <b>${JOURS[+S.choix.cle[0]]} ${S.choix.cle.endsWith("midi") ? "midi" : "soir"}</b></span>
-      <button class="bouton petit" onclick="annulerChoix()">Annuler</button></div>` : "";
-    return `${choix}
+    return `
       <div class="recherche">
         <input id="q" type="search" placeholder="Rechercher une recette…" value="${h(f.q)}" oninput="filtrer('q', this.value)">
         <div class="filtres">
@@ -509,20 +548,95 @@ VUES.recettes = {
       <p class="sous">${liste.length} recette${liste.length > 1 ? "s" : ""}</p>
       <div class="grille">${liste.slice(0, limiteListe).map(carteRecette).join("")}</div>
       ${liste.length > limiteListe ? `<button class="bouton large" onclick="limiteListe+=60;rafraichir()">Afficher plus</button>` : ""}`;
-  },
-  apres() {
-    const q = $("#q");
-    if (q && S.filtres.q && document.activeElement !== q && VUES.recettes._focus) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
-  },
-};
+}
 
-function carteRecette(r) {
+/* ---------------------------------------------------------------------- Avec ce que j'ai */
+const BASES = /^(sel|poivre|eau|sel et poivre|huile|huile d'olive|huile d'olive extra|fleur de sel|gros sel|eau froide|eau chaude)$/;
+
+function disponible(cle, termes, bases) {
+  if (bases && BASES.test(cle)) return "base";
+  // "feuilles de basilic" = basilic, "jus de citron" = citron ; mais "farine de pois chiche" n'est pas "pois chiche"
+  const tete = cle.replace(/^(feuille|brin|branche|bouquet|tranche|morceau|zeste|jus|botte|poignee|tige|cube|filet|gousse|grain|quartier|rondelle|de) (de |d'|du |des )?/, "") + " ";
+  return termes.some((t) => tete.startsWith(t + " ")) ? "oui" : "";
+}
+
+/* pour chaque recette : ce que j'ai, ce qui manque ; triées de la plus faisable à la moins faisable */
+function recettesFaisables() {
+  const p = S.reglages.placard;
+  const termes = p.items.map(cleNom).filter(Boolean);
+  if (!termes.length) return [];
+  const res = [];
+  for (const r of S.recettes) {
+    if (!r._besoins.length) continue;
+    if (p.cat && !r.categories_index.includes(p.cat)) continue;
+    let utilises = 0;
+    const manque = [];
+    for (const b of r._besoins) {
+      const d = disponible(b.cle, termes, p.bases);
+      if (d === "oui") utilises++;
+      else if (!d) manque.push(b.nom);
+    }
+    if (!utilises) continue;                          // aucun de mes ingrédients : sans intérêt
+    if (p.manqueMax >= 0 && manque.length > p.manqueMax) continue;
+    res.push({ r, utilises, manque });
+  }
+  return res.sort((a, b) => a.manque.length - b.manque.length || b.utilises - a.utilises || a.r.titre.localeCompare(b.r.titre, "fr"));
+}
+
+function vuePlacard() {
+  const p = S.reglages.placard;
+  const liste = recettesFaisables();
+  const puces = p.items.map((x, i) => `<span class="puce on">${h(x)} <button onclick="retirerPlacard(${i})" aria-label="Retirer">✕</button></span>`).join("");
+  return `
+    <section class="carte placard-saisie">
+      <form onsubmit="ajouterPlacard(event)" class="ajout-placard">
+        <input id="ajout-placard" name="ing" list="liste-ingredients" placeholder="Ajouter un ingrédient (ex. courgette)" autocomplete="off">
+        <button class="bouton principal">＋</button>
+      </form>
+      <datalist id="liste-ingredients">${S.suggestions.map((n) => `<option value="${h(n)}">`).join("")}</datalist>
+      <p class="sous">Astuce : séparez par des virgules pour en ajouter plusieurs d'un coup (« riz, pois chiches, épinards »).</p>
+      <div class="puces">${puces || `<span class="sous">Aucun ingrédient pour l'instant.</span>`}</div>
+      ${p.items.length ? `<button class="bouton lien" onclick="viderPlacard()">Tout effacer</button>` : ""}
+      <label class="ligne"><input type="checkbox" ${p.bases ? "checked" : ""} onchange="majPlacard('bases', this.checked)"> J'ai toujours sel, poivre, huile et eau</label>
+      <div class="filtres">
+        <select onchange="majPlacard('cat', this.value)"><option value="">Toutes catégories</option>
+          ${S.categories.map((c) => `<option ${c === p.cat ? "selected" : ""}>${h(c)}</option>`).join("")}</select>
+        <select onchange="majPlacard('manqueMax', +this.value)">
+          ${[[0, "Rien ne manque"], [1, "Il manque 1 ingrédient au plus"], [2, "2 au plus"], [3, "3 au plus"], [5, "5 au plus"], [-1, "Peu importe"]]
+            .map(([v, l]) => `<option value="${v}" ${v === p.manqueMax ? "selected" : ""}>${l}</option>`).join("")}</select>
+      </div>
+    </section>
+    ${p.items.length ? `<p class="sous">${liste.length} recette${liste.length > 1 ? "s" : ""} · les plus faciles à faire d'abord. Les ingrédients facultatifs ne sont pas comptés.</p>
+    <div class="grille">${liste.slice(0, limiteListe).map(({ r, utilises, manque }) => carteRecette(r,
+      `<div class="faisable ${manque.length ? "" : "complet"}">${manque.length
+        ? `Il manque ${manque.length} : ${h(manque.slice(0, 4).join(", "))}${manque.length > 4 ? "…" : ""}`
+        : "✓ Vous avez tout"}<small>${utilises} de vos ingrédients</small></div>`)).join("")}</div>
+    ${liste.length > limiteListe ? `<button class="bouton large" onclick="limiteListe+=60;rafraichir()">Afficher plus</button>` : ""}`
+    : `<p class="sous">Ajoutez ce que vous avez dans le frigo et les placards : l'appli vous propose les recettes qui les utilisent, en commençant par celles où il manque le moins de choses.</p>`}`;
+}
+
+async function ajouterPlacard(ev) {
+  ev.preventDefault();
+  const v = ev.target.ing.value;
+  const p = S.reglages.placard;
+  for (const x of v.split(",").map((t) => t.trim()).filter(Boolean)) {
+    if (!p.items.some((y) => cleNom(y) === cleNom(x))) p.items.push(x);
+  }
+  VUES.recettes._focusPlacard = true;
+  await sauver("reglages"); rafraichir();
+}
+async function retirerPlacard(i) { S.reglages.placard.items.splice(i, 1); await sauver("reglages"); rafraichir(); }
+async function viderPlacard() { if (!confirm("Effacer tous vos ingrédients ?")) return; S.reglages.placard.items = []; await sauver("reglages"); rafraichir(); }
+async function majPlacard(k, v) { S.reglages.placard[k] = v; limiteListe = 40; await sauver("reglages"); rafraichir(); }
+
+function carteRecette(r, extra = "") {
   const fav = S.favoris.has(r.id);
   return `<div class="carte-recette" onclick="${S.choix ? `choisirRecette('${h(r.id)}')` : `ouvrirRecette('${h(r.id)}')`}">
     ${photo(r.id)}
     ${fav ? `<span class="badge-fav">★</span>` : ""}
     <div class="titre-recette">${h(r.titre)}</div>
     <div class="sous">${r.temps_total_min != null ? "⏱ " + r.temps_total_min + " min · " : ""}${h(r.categories_index[0] || "")}</div>
+    ${extra}
   </div>`;
 }
 

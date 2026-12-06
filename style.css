@@ -128,3 +128,14 @@ input[type=search], input:not([type]), select { font: inherit; width: 100%; padd
 
 #toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(80px + var(--bas)); z-index: 30; background: #2c2c28; color: #fff;
   padding: 10px 16px; border-radius: 12px; max-width: 90vw; font-size: .92rem; box-shadow: 0 4px 16px rgba(0,0,0,.25); }
+
+.segments { display: flex; background: var(--carte); border: 1px solid var(--bord); border-radius: 999px; padding: 3px; margin-bottom: 10px; }
+.segments button { flex: 1; border: 0; background: none; border-radius: 999px; padding: 9px 6px; font-weight: 500; cursor: pointer; min-height: 40px; }
+.segments button.on { background: var(--vert); color: #fff; }
+.ajout-placard { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+.ajout-placard input { margin: 0; }
+.placard-saisie .puce button { border: 0; background: none; color: inherit; padding: 0 0 0 4px; cursor: pointer; }
+.placard-saisie .puces { margin: 8px 0; }
+.faisable { margin: 6px 8px 0; padding: 5px 8px; border-radius: 8px; background: #fff3dc; color: #6b4a12; font-size: .78rem; line-height: 1.3; }
+.faisable.complet { background: var(--vert-clair); color: var(--vert); font-weight: 600; }
+.faisable small { display: block; font-weight: 400; opacity: .8; }

@@ -75,6 +75,9 @@ Une fois l'import fait, vous pouvez supprimer le fichier de votre téléphone.
   - Cochez au fur et à mesure, ajoutez vos propres articles (papier toilette…) et partagez la liste par message.
   - **⇄** : change le rayon d'un article ; l'appli s'en souviendra.
 - **📖 Recettes** : recherche par nom ou ingrédient, filtres par catégorie, temps et favoris (★).
+  - **🧺 Avec ce que j'ai** : indiquez ce que vous avez dans le frigo et les placards. L'appli propose les recettes qui
+    utilisent ces ingrédients, en commençant par celles où il manque le moins de choses, et affiche ce qui manque.
+    Votre liste est gardée d'une fois sur l'autre.
 
 ## Sauvegarder vos données
 
