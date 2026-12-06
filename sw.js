@@ -1,7 +1,7 @@
 /* Service worker : garde l'application disponible hors connexion.
    Les recettes et photos sont dans IndexedDB, pas ici. */
-const VERSION = "mes-recettes-v4";
-const FICHIERS = ["./", "index.html", "app.js", "style.css", "manifest.webmanifest",
+const VERSION = "mes-recettes-v5";
+const FICHIERS = ["./", "index.html", "app.js", "app.js?v=5", "style.css", "style.css?v=5", "manifest.webmanifest",
   "icone-192.png", "icone-512.png", "icone-180.png"];
 
 self.addEventListener("install", (e) => {
@@ -18,7 +18,9 @@ self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET" || url.origin !== location.origin || url.pathname.endsWith(".json") && !url.pathname.endsWith("manifest.webmanifest")) return;
   // réseau d'abord (pour recevoir les mises à jour), cache si hors ligne
   e.respondWith(
-    fetch(e.request).then((rep) => {
+    // "no-cache" : redemande toujours au serveur s'il y a du nouveau (évite une ancienne version gardée par le navigateur)
+    fetch(e.request.url, { cache: "no-cache" }).then((rep) => {
+      if (!rep.ok) throw new Error(rep.status);
       const copie = rep.clone();
       caches.open(VERSION).then((c) => c.put(e.request, copie));
       return rep;

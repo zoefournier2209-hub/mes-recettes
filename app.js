@@ -926,6 +926,18 @@ async function partagerCourses() {
 }
 
 /* ---------------------------------------------------------------------- Réglages / sauvegarde */
+const VERSION_APPLI = "5 (catégories d'ingrédients)";
+
+async function forcerMiseAJour() {
+  if (!navigator.onLine) return toast("Connectez-vous à Internet pour mettre à jour.");
+  toast("Mise à jour…", 10000);
+  try {
+    if (navigator.serviceWorker) for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+    if (window.caches) for (const k of await caches.keys()) await caches.delete(k);
+  } catch (e) { /* on recharge quand même */ }
+  location.replace(location.pathname + "?maj=" + Date.now() + "#reglages");
+}
+
 VUES.reglages = {
   titre: "Réglages",
   rendu() {
@@ -959,6 +971,9 @@ VUES.reglages = {
       <h2>À propos</h2>
       <p class="sous">Recettes de <a href="https://www.lafeestephanie.com" target="_blank" rel="noopener">La Fée Stéphanie</a>,
       extraites pour un usage personnel. Fonctionne hors connexion une fois installée.</p>
+      <p class="sous">Version de l'appli : <b>${VERSION_APPLI}</b></p>
+      <button class="bouton" onclick="forcerMiseAJour()">🔄 Mettre à jour l'appli</button>
+      <p class="sous">Vos recettes, votre planning et vos listes sont conservés.</p>
     </section>`;
   },
 };
@@ -1033,7 +1048,7 @@ async function demarrer() {
   $("#feuille-fond").onclick = fermerFeuille;
   window.addEventListener("hashchange", () => { fermerFeuille(); aller(location.hash.slice(1)); });
   aller(location.hash.slice(1) || "semaine");
-  if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js");
+  if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((r) => r.update()).catch(() => {});
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
 }
 demarrer();
