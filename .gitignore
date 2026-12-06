@@ -1,0 +1,6 @@
+extraction/*.json
+extraction/html/
+extraction/photos/
+extraction/*.log
+*.pyc
+__pycache__/
