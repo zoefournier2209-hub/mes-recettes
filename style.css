@@ -139,3 +139,14 @@ input[type=search], input:not([type]), select { font: inherit; width: 100%; padd
 .faisable { margin: 6px 8px 0; padding: 5px 8px; border-radius: 8px; background: #fff3dc; color: #6b4a12; font-size: .78rem; line-height: 1.3; }
 .faisable.complet { background: var(--vert-clair); color: var(--vert); font-weight: 600; }
 .faisable small { display: block; font-weight: 400; opacity: .8; }
+
+.groupe-placard h4 { margin: 10px 0 4px; font-size: .85rem; color: var(--gris); font-weight: 600; }
+.titre-choix { margin: 16px 0 6px; }
+.choix-categories details { border-top: 1px solid var(--bord); }
+.choix-categories details:last-child { border-bottom: 1px solid var(--bord); }
+.choix-categories summary { padding: 11px 2px; cursor: pointer; font-weight: 500; list-style: none; display: flex; align-items: center; gap: 6px; }
+.choix-categories summary::-webkit-details-marker { display: none; }
+.choix-categories summary::after { content: "›"; margin-left: auto; font-size: 1.3rem; color: var(--gris); transition: transform .15s; }
+.choix-categories details[open] summary::after { transform: rotate(90deg); }
+.choix-categories .puces { padding: 0 0 12px; }
+.compte { background: var(--vert); color: #fff; border-radius: 999px; font-size: .75rem; padding: 1px 8px; }

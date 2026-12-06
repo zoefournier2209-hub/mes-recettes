@@ -78,6 +78,8 @@ Une fois l'import fait, vous pouvez supprimer le fichier de votre téléphone.
   - **🧺 Avec ce que j'ai** : indiquez ce que vous avez dans le frigo et les placards. L'appli propose les recettes qui
     utilisent ces ingrédients, en commençant par celles où il manque le moins de choses, et affiche ce qui manque.
     Votre liste est gardée d'une fois sur l'autre.
+    Pas besoin de taper : ouvrez « Choisir par catégorie » (Légumes, Pâtes et riz, Légumineuses…) et touchez
+    les ingrédients que vous avez. Touchez à nouveau pour les retirer.
 
 ## Sauvegarder vos données
 

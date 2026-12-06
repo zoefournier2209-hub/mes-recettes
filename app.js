@@ -67,6 +67,8 @@ const S = {
   semaine: lundi(new Date()),
   filtres: { q: "", cat: "", ing: "", tempsMax: 0, favoris: false },
   modeRecettes: "toutes", // ou "placard" : recettes faisables avec ce que j'ai
+  placardOuvert: new Set(), // catégories dépliées dans "choisir par catégorie"
+  parRayon: new Map(),
   suggestions: [],
   choix: null,           // { semaine, cle } quand on choisit une recette pour un créneau
 };
@@ -114,8 +116,36 @@ function preparerRecherche() {
       f.n++; freq.set(cle, f);
     }
   }
-  S.suggestions = [...freq.values()].filter((f) => f.n > 1 && f.nom.length < 40)
-    .sort((a, b) => b.n - a.n).slice(0, 600).map((f) => f.nom);
+  const tries = [...freq.values()].filter((f) => f.n > 1 && f.nom.length < 40 && !/\d/.test(f.nom))
+    .sort((a, b) => b.n - a.n);
+  S.suggestions = tries.slice(0, 600).map((f) => f.nom);
+  // ingrédients les plus courants, rangés par rayon, pour les choisir sans taper
+  S.parRayon = new Map(RAYONS.map(([r]) => [r, []]));
+  const candidats = tries.filter((f) => f.n >= 3 && f.nom.length >= 3 && f.nom.length <= 28 &&
+    /^[a-zà-ÿ]/i.test(f.nom) && !/[!?]|\betc\b|app[ée]tit/i.test(f.nom))
+    .map((f) => {
+      // "Feuilles de basilic" -> "Basilic", "Dizaine d'olives noires" -> "Olives noires"
+      let nom = f.nom.replace(/^(feuilles?|bouquets?|dizaines?|douzaines?|poign[ée]es?|portions?|verres?|gouttes?|tranches?|brins?|branches?|morceaux?|pinc[ée]es?) d(e |['’]\s*)/i, "");
+      nom = nom[0].toUpperCase() + nom.slice(1);
+      return { ...f, nom, cle: cleNom(nom).replace(/-/g, " ") };
+    })
+    .filter((f) => !/http/i.test(f.nom));
+  const rayonCle = new Map(candidats.map((f) => [f.cle, rayonDe(f.nom)]));
+  // "Farine" couvre déjà "Farine blanche", "Farine complète"… (la recherche se fait sur le début du nom) : on garde la forme courte
+  const courtes = new Set(candidats.map((f) => f.cle));
+  for (const f of candidats.sort((a, b) => a.cle.length - b.cle.length)) {
+    const mots = f.cle.split(" ");
+    let couvert = false;
+    const r = rayonDe(f.nom);
+    for (let k = 1; k < mots.length && !couvert; k++) {
+      const debut = mots.slice(0, k).join(" ");   // "Pois" (légumes) ne couvre pas "Pois chiches" (légumineuses)
+      couvert = courtes.has(debut) && rayonCle.get(debut) === r;
+    }
+    if (couvert) { courtes.delete(f.cle); continue; }
+    const l = S.parRayon.get(rayonDe(f.nom));
+    if (l && l.length < 40 && !l.some((x) => cleNom(x).replace(/-/g, " ") === f.cle)) l.push(f.nom);
+  }
+  for (const l of S.parRayon.values()) l.sort((a, b) => a.localeCompare(b, "fr"));
 }
 
 /* ====================================================================== photos (chargées à l'affichage) */
@@ -223,6 +253,8 @@ const REGLES_RAYONS = [
   ["Herbes et épices", /muscade|\b(cumin|curry|curcuma|paprika|cannelle|piment|safran|cardamome|girofle|ras el hanout|garam|herbes de provence|origan|thym|romarin|sauge|laurier|basilic|persil|ciboulette|coriandre|menthe|aneth|estragon|marjolaine|sarriette|fenugrec|5 epices|cinq epices|quatre epices|zaatar|sumac|poivre|vanille|gingembre en poudre|ail en poudre|poudre d'ail|oignon seche|ail semoule|baies roses)\b/],
   ["Fruits secs et graines", /beurre de cacahuete|beurre d'arachide|puree d'(amande|arachide|oleagineux|noisette|cajou)|puree de (cajou|sesame|noisette)/],
   ["Condiments, sauces et conserves", /levure maltee|levure nutritionnelle|lait de coco|creme de coco|\bsauce\b|tamari|shoyu|vinaigre|moutarde|ketchup|capre|olive|cornichon|concentre|coulis|passata|pulpe|tomates? (pelee|sechee|concassee)|pesto|mayonnaise|harissa|miso|bouillon|\bnori\b|algue|tahin|cube|pate de curry|sriracha|confiture|bocal|en boite|conserve/],
+  ["Farines, sucres et pâtisserie", /^(chocolat|cacao|sucre|pepites)/],
+  ["Fruits et légumes", /^(gouttes de )?jus d['e] ?(citron|orange|lime|pamplemousse)/],
   ["Laits végétaux et boissons", /\blait\b|boisson|\bjus\b|\bvin\b|biere|\bcafe\b|\bthe\b|limonade|eau gazeuse|sirop de (menthe|grenadine)/],
   ["Farines, sucres et pâtisserie", /farine|fecule|maizena|amidon|levure|bicarbonate|sucre|cassonade|sirop|agave|erable|\bmiel\b|chocolat|cacao|agar|gelifiant|pepites|poudre d'amande|amande en poudre|noisette en poudre|chapelure|arome|colorant|praline/],
   ["Frais (tofu, yaourts, crèmes)", /tofu|tempeh|seitan|yaourt|yogourt|creme|margarine|beurre|fromage|feta|mozzarella|ricotta|parmesan|pate (feuilletee|brisee|sablee|a pizza)|skyr|kefir|steak vegetal|saucisse/],
@@ -586,7 +618,25 @@ function recettesFaisables() {
 function vuePlacard() {
   const p = S.reglages.placard;
   const liste = recettesFaisables();
-  const puces = p.items.map((x, i) => `<span class="puce on">${h(x)} <button onclick="retirerPlacard(${i})" aria-label="Retirer">✕</button></span>`).join("");
+  // mes ingrédients, rangés par catégorie
+  const groupes = new Map();
+  p.items.forEach((x, i) => {
+    const r = rayonDe(x);
+    if (!groupes.has(r)) groupes.set(r, []);
+    groupes.get(r).push(`<span class="puce on">${h(x)} <button onclick="retirerPlacard(${i})" aria-label="Retirer">✕</button></span>`);
+  });
+  const puces = RAYONS.filter(([r]) => groupes.has(r)).map(([r, e]) =>
+    `<div class="groupe-placard"><h4>${e} ${h(r)}</h4><div class="puces">${groupes.get(r).join("")}</div></div>`).join("");
+  // choisir sans taper : une catégorie dépliée = ses ingrédients les plus courants, à toucher
+  const cles = new Set(p.items.map(cleNom));
+  const parCategorie = RAYONS.filter(([r]) => !r.startsWith("Placard") && (S.parRayon.get(r) || []).length).map(([r, e]) => {
+    const l = S.parRayon.get(r);
+    const n = l.filter((x) => cles.has(cleNom(x))).length;
+    return `<details ${S.placardOuvert.has(r) ? "open" : ""} ontoggle="basculerOuvert(this, '${h(r)}')">
+      <summary>${e} ${h(r)}${n ? ` <span class="compte">${n}</span>` : ""}</summary>
+      <div class="puces">${l.map((x) => `<button class="puce ${cles.has(cleNom(x)) ? "on" : ""}" data-n="${h(x)}" onclick="basculerPlacard(this.dataset.n)">${h(x)}</button>`).join("")}</div>
+    </details>`;
+  }).join("");
   return `
     <section class="carte placard-saisie">
       <form onsubmit="ajouterPlacard(event)" class="ajout-placard">
@@ -595,8 +645,10 @@ function vuePlacard() {
       </form>
       <datalist id="liste-ingredients">${S.suggestions.map((n) => `<option value="${h(n)}">`).join("")}</datalist>
       <p class="sous">Astuce : séparez par des virgules pour en ajouter plusieurs d'un coup (« riz, pois chiches, épinards »).</p>
-      <div class="puces">${puces || `<span class="sous">Aucun ingrédient pour l'instant.</span>`}</div>
+      ${puces || `<p class="sous">Aucun ingrédient pour l'instant.</p>`}
       ${p.items.length ? `<button class="bouton lien" onclick="viderPlacard()">Tout effacer</button>` : ""}
+      <h4 class="titre-choix">Choisir par catégorie</h4>
+      <div class="choix-categories">${parCategorie}</div>
       <label class="ligne"><input type="checkbox" ${p.bases ? "checked" : ""} onchange="majPlacard('bases', this.checked)"> J'ai toujours sel, poivre, huile et eau</label>
       <div class="filtres">
         <select onchange="majPlacard('cat', this.value)"><option value="">Toutes catégories</option>
@@ -625,6 +677,13 @@ async function ajouterPlacard(ev) {
   VUES.recettes._focusPlacard = true;
   await sauver("reglages"); rafraichir();
 }
+async function basculerPlacard(nom) {
+  const p = S.reglages.placard, c = cleNom(nom);
+  const i = p.items.findIndex((x) => cleNom(x) === c);
+  if (i >= 0) p.items.splice(i, 1); else p.items.push(nom);
+  await sauver("reglages"); rafraichir();
+}
+function basculerOuvert(el, r) { if (el.open) S.placardOuvert.add(r); else S.placardOuvert.delete(r); }
 async function retirerPlacard(i) { S.reglages.placard.items.splice(i, 1); await sauver("reglages"); rafraichir(); }
 async function viderPlacard() { if (!confirm("Effacer tous vos ingrédients ?")) return; S.reglages.placard.items = []; await sauver("reglages"); rafraichir(); }
 async function majPlacard(k, v) { S.reglages.placard[k] = v; limiteListe = 40; await sauver("reglages"); rafraichir(); }
