@@ -1221,11 +1221,21 @@ async function partagerCourses() {
 }
 
 /* ---------------------------------------------------------------------- Réglages / sauvegarde */
-const VERSION_APPLI = "10 (courses par recette)";
+const VERSION_APPLI = "11 (mise à jour plus sûre)";
 
 async function forcerMiseAJour() {
   if (!navigator.onLine) return toast("Connectez-vous à Internet pour mettre à jour.");
   toast("Mise à jour…", 10000);
+  // on vérifie d'abord que le site répond : sinon on garde la version hors ligne intacte
+  try {
+    const ctrl = new AbortController(); setTimeout(() => ctrl.abort(), 8000);
+    const rep = await fetch("index.html?verif=" + Date.now(), { cache: "no-store", signal: ctrl.signal });
+    if (!rep.ok) throw new Error(rep.status);
+    const app = await fetch("app.js?verif=" + Date.now(), { cache: "no-store" });
+    if (!app.ok) throw new Error(app.status);
+  } catch (e) {
+    return toast("Le site ne répond pas pour l'instant : rien n'a été changé, l'appli marche toujours. Réessayez plus tard.", 6000);
+  }
   try {
     if (navigator.serviceWorker) for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
     if (window.caches) for (const k of await caches.keys()) await caches.delete(k);
