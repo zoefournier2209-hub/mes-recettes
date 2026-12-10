@@ -65,10 +65,10 @@ const S = {
     habituels: [],       // articles ajoutés souvent : [{texte}]
     rayonsPerso: {},     // nom normalisé -> rayon choisi à la main
     tirage: { catsMidi: [], catsSoir: [], memeCats: true, tempsMax: 0, favoris: false, avec: "", sans: "",
-              jours: [0, 1, 2, 3, 4, 5, 6], repas: ["midi", "soir"], remplacer: false },
+              jours: [0, 1, 2, 3, 4, 5, 6], repas: ["midi", "soir"], remplacer: false, nutri: [], kcalMax: 0 },
   },
   semaine: lundi(new Date()),
-  filtres: { q: "", cat: "", ing: "", tempsMax: 0, favoris: false },
+  filtres: { q: "", cat: "", ing: "", tempsMax: 0, favoris: false, nutri: [], kcalMax: 0 },
   modeRecettes: "toutes", // ou "placard" : recettes faisables avec ce que j'ai
   placardOuvert: new Set(), // catégories dépliées dans "choisir par catégorie"
   coursesOuvert: new Set(), // sections repliables ouvertes dans la liste de courses
@@ -311,8 +311,27 @@ function correspond(r, f) {
   if (f.ing && !norm(f.ing).split(",").map((x) => x.trim()).filter(Boolean).every((x) => r._ing.includes(x))) return false;
   if (f.sans && norm(f.sans).split(",").map((x) => x.trim()).filter(Boolean).some((x) => r._ing.includes(x))) return false;
   if (f.q && !norm(f.q).split(/\s+/).every((m) => r._q.includes(m))) return false;
+  if ((f.nutri && f.nutri.length) || f.kcalMax) {
+    const n = nutriRecette(r);
+    if (!n || !n.fiable) return false;
+    for (const k of f.nutri || []) if (!n.reperes[k]) return false;
+    if (f.kcalMax && !(n.portion && n.portion[0] <= f.kcalMax)) return false;
+  }
   return true;
 }
+
+/* filtres nutritionnels (communs à Recettes et Tirage) */
+const REPERES = [["proteines", "💪 Riche en protéines"], ["fibres", "🌾 Riche en fibres"], ["sucres", "🍬 Peu de sucres"], ["glucides", "🍞 Pauvre en glucides"]];
+function filtresNutri(f, basculer, choisirKcal) {
+  return `${REPERES.map(([k, l]) => `<button class="puce ${(f.nutri || []).includes(k) ? "on" : ""}" onclick="${basculer}('${k}')">${l}</button>`).join("")}
+    <select class="puce-select ${f.kcalMax ? "on" : ""}" onchange="${choisirKcal}(+this.value)">
+      ${[[0, "🔥 Calories : toutes"], [400, "🔥 Moins de 400 kcal"], [600, "🔥 Moins de 600 kcal"], [800, "🔥 Moins de 800 kcal"]]
+        .map(([v, l]) => `<option value="${v}" ${v === (f.kcalMax || 0) ? "selected" : ""}>${l}</option>`).join("")}</select>`;
+}
+function basculerNutri(k) { const l = S.filtres.nutri || (S.filtres.nutri = []), i = l.indexOf(k); if (i >= 0) l.splice(i, 1); else l.push(k); filtrer("nutri", l); }
+async function basculerNutriTirage(k) { const t = S.reglages.tirage, l = t.nutri || (t.nutri = []), i = l.indexOf(k); if (i >= 0) l.splice(i, 1); else l.push(k); await sauver("reglages"); rafraichir(); }
+function kcalRecettes(v) { filtrer("kcalMax", v); }
+function kcalTirage(v) { majTirage("kcalMax", v); }
 
 /* recettes déjà au planning dans la fenêtre de 3 semaines autour de la semaine visée */
 function dejaPrevues(semaine, sauf) {
@@ -327,7 +346,7 @@ function dejaPrevues(semaine, sauf) {
 function filtreTirage(repas) {
   const t = S.reglages.tirage;
   const cats = t.memeCats || repas === "midi" ? t.catsMidi : t.catsSoir;
-  return { cats, tempsMax: t.tempsMax, favoris: t.favoris, avec: t.avec, sans: t.sans };
+  return { cats, tempsMax: t.tempsMax, favoris: t.favoris, avec: t.avec, sans: t.sans, nutri: t.nutri, kcalMax: t.kcalMax };
 }
 
 /* tire une recette hors exclusions ; renvoie {recette} ou null */
@@ -394,6 +413,119 @@ function ecranAccueilVide() {
 }
 
 /* ---------------------------------------------------------------------- Semaine */
+/* ====================================================================== valeurs nutritionnelles (estimation) */
+/* Poids par défaut des unités quand la règle de l'aliment n'en donne pas (en g, ou en ml pour les liquides) */
+const UNITES_G = { pincee: 0.4, gousse: 5, verre: 200, bol: 250, "tasse a cafe": 100, tasse: 240, filet: 5, zeste: 2, bouquet: 25,
+  botte: 150, branche: 3, brin: 1, poignee: 30, feuille: 1, tranche: 30, morceau: 15, sachet: 10, bloc: 250, cube: 10, cm: 5,
+  paquet: 250, tete: 300, pot: 125, boite: 240, barquette: 250, brique: 200, rouleau: 230, goutte: 0.05, noisette: 5, carre: 5 };
+const VOLUMES = { ml: 1, cl: 10, dl: 100, l: 1000 };
+const SANS_IMPORTANCE = /^(sel|poivre|eau|fleur de sel|herbe|persil|coriandre|ciboulette|basilic|menthe|aneth|thym|romarin|laurier|origan|epice|piment|muscade|cannelle|cumin|curcuma|paprika|zeste|glacon|levure chimique|bicarbonate|garniture|decoration)/;
+
+function regleNutri(cle) {
+  for (const r of REGLES_NUTRI) if (r[0].test(cle)) return r;
+  // "morceau de gingembre", "feuille de basilic" : on retire le contenant
+  const sans = cle.replace(/^(feuille|brin|branche|bouquet|tranche|morceau|botte|poignee|tige|cube|filet|pincee|goutte|grain|quartier|rondelle|dizaine|douzaine|petit|gros|grosse|belle|demi) (de |d')?/, "");
+  if (sans !== cle) for (const r of REGLES_NUTRI) if (r[0].test(sans)) return r;
+  return null;
+}
+
+/* grammes d'un ingrédient, ou null si on ne sait pas convertir */
+function grammes(q, unite, regle, cle) {
+  const [, , piece, cs, u] = regle;
+  const k = norm(unite || "").replace(/\./g, "").replace(/\s+/g, " ").trim();
+  const densite = /^huile/.test(cle) ? 0.92 : /^(sirop|melasse|agave)/.test(cle) ? 1.35 : 1;
+  if (!k) return piece != null ? q * piece : null;
+  if (k === "g") return q;
+  if (k === "kg") return q * 1000;
+  if (k === "mg") return q / 1000;
+  if (VOLUMES[k]) return q * VOLUMES[k] * densite;
+  if (k === "c a s" || k === "cas" || k === "cs") return q * (cs ?? 15 * densite);
+  if (k === "c a c" || k === "cac" || k === "cc") return q * (cs ?? 15 * densite) / 3;
+  const cleU = k.replace(/s$/, "").replace(/^boite$/, "boite");
+  if (u[cleU] != null) return q * u[cleU];
+  if (cleU === "tasse" || cleU === "verre" || cleU === "bol" || cleU === "tasse a cafe") return q * UNITES_G[cleU] * densite;
+  if (UNITES_G[cleU] != null) return q * UNITES_G[cleU];
+  return null;
+}
+
+/* estimation pour une recette entière, puis par portion (mémorisée) */
+function nutriRecette(r) {
+  if (r._nutri !== undefined) return r._nutri;
+  const tot = [0, 0, 0, 0, 0, 0, 0];   // kcal, prot, gluc, sucres, lip, fib, sel
+  let poids = 0, lignes = 0, comptees = 0;
+  const manquants = [], details = [];
+  for (const i of r.ingredients) {
+    if (i.facultatif) continue;
+    let brut = i.quantite != null ? i.nom : (i.nom || i.texte), unite = i.unite;
+    const g = !unite && /^(?:petites? |grosses? |belles? )?gousses? d['’]\s*(.*)$/i.exec(brut || "");
+    if (g) { brut = g[1]; unite = "gousse"; }
+    let cle = cleNom(nomCourses(brut));
+    if (!cle || PHRASE.test(nomCourses(brut))) continue;
+    // « vingtaine de tomates cerises », « verre de vin », « bouquet de persil » : la quantité ou l'unité est dans le nom
+    let mult = 1;
+    const nb = /^(?:une? )?(dizaine|douzaine|quinzaine|vingtaine|trentaine)s? (?:de |d')/.exec(norm(brut || ""));
+    if (nb) { mult = { dizaine: 10, douzaine: 12, quinzaine: 15, vingtaine: 20, trentaine: 30 }[nb[1]]; cle = cleNom(nomCourses(norm(brut).slice(nb[0].length))); }
+    const pre = /^(verre|bouquet|boite|cuillere|tasse a cafe|tasse|pincee|toute petite pincee|poignee|brin|branche|bol|sachet|cube|bloc|pot|botte|tranche|portion|recipient) (?:de |d')/.exec(cle);
+    if (pre && !unite) {
+      unite = { cuillere: "c. à s.", "toute petite pincee": "pincée", portion: "", recipient: "" }[pre[1]] ?? pre[1];
+      cle = cle.slice(pre[0].length);
+    }
+    const regle = regleNutri(cle);
+    const fixe = regle && regle[4]._fixe;
+    if (i.quantite == null && !fixe) {
+      if (!SANS_IMPORTANCE.test(cle)) manquants.push(nomCourses(brut) + " (quantité non indiquée)");
+      continue;
+    }
+    lignes++;
+    if (!regle) { manquants.push(nomCourses(brut)); continue; }
+    const q = (i.quantite == null ? 1 : i.quantite_max ? (i.quantite + i.quantite_max) / 2 : i.quantite) * mult;
+    let gr = fixe || grammes(q, unite, regle, cle);
+    if (gr == null) { manquants.push(`${nomCourses(brut)} (${unite || "pièce"} : poids inconnu)`); continue; }
+    // « 500 l de lait » : unité mal lue sur le site, c'étaient des ml (ou des g)
+    if (gr > 5000 && /^(l|kg)$/.test(norm(unite || ""))) gr /= 1000;
+    let note = "";
+    // « 1 kg de fèves en cosse » : environ un quart est comestible
+    if (/en cosse|non ecosse|avec cosse/.test(norm(i.texte || "")) && /^(feve|petit poi|poi\b|haricot)/.test(cle)) { gr *= 0.25; note = " (écossé ~25 %)"; }
+    // huile de friture : seule une petite partie est absorbée
+    if (/^huile/.test(cle) && (gr > 250 || /friture|frire|bain d'huile/.test(norm(i.texte || "")))) { gr *= 0.1; note = " (friture : ~10 % compté)"; }
+    comptees++;
+    let code = regle[1];
+    const txt = norm(i.texte || brut);
+    if (/\b(cuit|cuite|cuits|cuites|en boite|en conserve|egoutte|egouttes|precuit)/.test(txt) && regle[4].cuit) code = regle[4].cuit;
+    else if (/\b(sec|secs|seche|seches|a faire tremper|trempes?)\b/.test(txt) && regle[4].sec) code = regle[4].sec;
+    const uk = norm(unite || "").replace(/s$/, "");
+    if (uk === "zeste" && regle[4]._zeste_code) code = regle[4]._zeste_code;
+    if (uk === "cube" && regle[4]._cube_code) code = regle[4]._cube_code;
+    poids += gr;
+    details.push({ nom: nomCourses(brut) + note, g: Math.round(gr), aliment: code ? CIQUAL[code][0] : "sans apport" });
+    if (!code) continue;
+    const v = CIQUAL[code];
+    for (let k = 0; k < 7; k++) tot[k] += v[k + 1] * gr / 100;
+  }
+  // « pour 4 personnes » → par portion ; « pour 25 boulettes » → par pièce ; « 1 moule » → recette entière
+  const pt = norm(r.portions_texte || "");
+  const parPersonne = !!r.portions && (/personne|portion|\bparts?\b|assiette|\bbols?\b|burger|sandwich|wrap/.test(pt) || /^(personnes\s*:\s*)?[\d\s,.-]+$/.test(pt));
+  const piece = !!r.portions && !parPersonne && /(?:pour|personnes\s*:)\s*(?:environ\s*)?[\d,.-]+\s*([a-zà-ÿ]+(?: [a-zà-ÿ]+)?)/.exec(pt);
+  const res = lignes ? {
+    total: tot, poids, lignes, comptees, manquants, details,
+    fiable: comptees / lignes >= 0.8 && comptees >= 2,
+    portion: parPersonne ? tot.map((x) => x / r.portions) : null,
+    piece: piece && !/^(moule|pot|plaque|terrine|cake|gateau|tarte|grand|petit|grande|petite|bocal)/.test(piece[1])
+      ? { n: r.portions, nom: piece[1], valeurs: tot.map((x) => x / r.portions) } : null,
+  } : null;
+  // repères (mentions nutritionnelles européennes, adaptées) ; null si non calculable
+  if (res && res.fiable) {
+    const [kcal, prot, gluc, sucres, , fib] = tot;
+    res.reperes = {
+      proteines: kcal > 0 && prot * 4 / kcal >= 0.2,               // ≥ 20 % des calories
+      fibres: kcal > 0 && fib / kcal * 100 >= 3,                   // ≥ 3 g pour 100 kcal
+      sucres: poids > 0 && sucres / poids * 100 <= 5,              // ≤ 5 g pour 100 g
+      glucides: res.portion ? res.portion[2] <= 20 : null,         // ≤ 20 g par portion
+    };
+  }
+  return (r._nutri = res);
+}
+
 VUES.semaine = {
   titre: "Ma semaine",
   rendu() {
@@ -486,6 +618,8 @@ VUES.tirage = {
       <label class="champ">Sans l'ingrédient
         <input type="search" value="${h(t.sans)}" placeholder="ex. champignon, tofu" onchange="majTirage('sans', this.value)"></label>
       <label class="ligne"><input type="checkbox" ${t.favoris ? "checked" : ""} onchange="majTirage('favoris', this.checked)"> Seulement mes favoris ★</label>
+      <h4>Nutrition <small>(estimations, par portion)</small></h4>
+      <div class="puces">${filtresNutri(t, "basculerNutriTirage", "kcalTirage")}</div>
       <p class="sous">${t.memeCats ? `${nbMidi} recettes possibles` : `${nbMidi} recettes possibles le midi, ${nbSoir} le soir`}
        · aucune recette ne revient à moins de 3 semaines d'écart.</p>
     </section>
@@ -595,6 +729,7 @@ function vueToutes() {
           <input type="search" placeholder="Ingrédient" value="${h(f.ing)}" onchange="filtrer('ing', this.value)">
           <button class="puce ${f.favoris ? "on" : ""}" onclick="filtrer('favoris', ${!f.favoris})">★ Favoris</button>
         </div>
+        <div class="puces-ligne">${filtresNutri(f, "basculerNutri", "kcalRecettes")}</div>
       </div>
       <h2 class="grand-titre">${liste.length} recette${liste.length > 1 ? "s" : ""}${f.cat ? ` <small>${h(f.cat)}</small>` : ""}</h2>
       <div class="grille">${liste.slice(0, limiteListe).map(carteRecette).join("")}</div>
@@ -792,6 +927,8 @@ function ouvrirRecette(id, cleCreneau, portions) {
       <button class="bouton ${fav ? "on" : ""}" onclick="basculerFavori('${h(r.id)}')">${fav ? "★ Favori" : "☆ Favori"}</button>
       ${cleCreneau ? "" : `<button class="bouton principal" onclick="ajouterAuPlanning('${h(r.id)}')">📅 Planifier</button>`}
     </div>
+    <button class="bouton bouton-nutri" onclick="basculerNutriFiche('${h(r.id)}')">📊 Valeurs nutritionnelles</button>
+    <div id="nutri-fiche"></div>
     <div class="portions grande">
       <button onclick="ouvrirRecette('${h(r.id)}', ${cleCreneau ? `'${cleCreneau}'` : "null"}, ${Math.max(1, pers - 1)})">−</button>
       <span>${pers} personne${pers > 1 ? "s" : ""}</span>
@@ -805,6 +942,40 @@ function ouvrirRecette(id, cleCreneau, portions) {
     ${r.notes ? `<h3>Notes</h3><p>${h(r.notes)}</p>` : ""}
     <p><a href="${h(r.url)}" target="_blank" rel="noopener">Voir la recette sur le site de la Fée Stéphanie ↗</a></p>`);
   $("#feuille-contenu").classList.add("fiche-recette");
+}
+function fmtN(x, u) {
+  if (u === "kcal") return Math.round(x) + " kcal";
+  return (x >= 10 ? Math.round(x) : x >= 1 ? Math.round(x * 10) / 10 : Math.round(x * 100) / 100).toString().replace(".", ",") + " g";
+}
+function basculerNutriFiche(id) {
+  const zone = $("#nutri-fiche");
+  if (zone.innerHTML) { zone.innerHTML = ""; return; }
+  const r = S.parId.get(id), n = nutriRecette(r);
+  if (!n) { zone.innerHTML = `<p class="sous">Pas d'ingrédients lisibles pour cette recette.</p>`; return; }
+  const manq = n.manquants.length ? `<p class="sous">Non comptés : ${h(n.manquants.join(" · "))}</p>` : "";
+  if (!n.fiable) {
+    zone.innerHTML = `<div class="nutri"><p><b>Estimation impossible</b> : seulement ${n.comptees} ingrédient${n.comptees > 1 ? "s" : ""} sur ${n.lignes} reconnu${n.comptees > 1 ? "s" : ""} avec sa quantité.</p>${manq}</div>`;
+    return;
+  }
+  const colonnes = [];
+  if (n.portion) colonnes.push(["par portion", n.portion]);
+  if (n.piece) colonnes.push([`par pièce`, n.piece.valeurs]);
+  colonnes.push(["recette entière", n.total]);
+  const lignes = [["Calories", 0, "kcal"], ["Protéines", 1], ["Glucides", 2], ["dont sucres", 3, "", "sous-ligne"], ["Lipides", 4], ["Fibres", 5], ["Sel", 6]];
+  const badges = n.reperes ? REPERES.filter(([k]) => n.reperes[k]).map(([, l]) => `<span class="pill citron">${l}</span>`).join("") : "";
+  zone.innerHTML = `<div class="nutri">
+    ${badges ? `<div class="pills">${badges}</div>` : ""}
+    <table><thead><tr><th></th>${colonnes.map(([l]) => `<th>${l}</th>`).join("")}</tr></thead><tbody>
+    ${lignes.map(([l, k, u, cls]) => `<tr class="${cls || ""}"><td>${l}</td>${colonnes.map(([, v]) => `<td>${fmtN(v[k], u)}</td>`).join("")}</tr>`).join("")}
+    </tbody></table>
+    ${!n.portion && !n.piece ? `<p class="sous">Le nombre de portions n'est pas indiqué${r.portions_texte ? ` (« ${h(r.portions_texte)} »)` : ""} : valeurs pour toute la recette.</p>` : ""}
+    ${n.piece ? `<p class="sous">« ${h(r.portions_texte)} » : la colonne « par pièce » divise la recette par ${n.piece.n}.</p>` : ""}
+    <p class="sous">Estimation calculée sur ${n.comptees} ingrédient${n.comptees > 1 ? "s" : ""} sur ${n.lignes}, d'après la table Ciqual de l'Anses
+      (ingrédients crus, avant cuisson). Comptez une marge d'environ ± 20 %.</p>
+    ${manq}
+    <details><summary>Détail du calcul</summary><ul class="detail-nutri">${n.details.map((d) =>
+      `<li><span>${h(d.nom)}</span><b>${d.g} g</b><small>${h(d.aliment)}</small></li>`).join("")}</ul></details>
+  </div>`;
 }
 function dureeLisible(m) { return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? " " + String(m % 60).padStart(2, "0") : ""}` : `${m} min`; }
 
@@ -1221,7 +1392,7 @@ async function partagerCourses() {
 }
 
 /* ---------------------------------------------------------------------- Réglages / sauvegarde */
-const VERSION_APPLI = "11 (mise à jour plus sûre)";
+const VERSION_APPLI = "12 (valeurs nutritionnelles)";
 
 async function forcerMiseAJour() {
   if (!navigator.onLine) return toast("Connectez-vous à Internet pour mettre à jour.");

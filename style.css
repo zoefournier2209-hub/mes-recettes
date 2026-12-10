@@ -334,3 +334,23 @@ li.coche .art-btn .nom-art, li.coche .art-btn .qte { text-decoration: line-throu
 .detail-recettes button > span { flex: 1; min-width: 0; }
 .detail-recettes small { display: block; font-size: .76rem; }
 .detail-recettes .photo.mini { width: 46px; height: 46px; }
+
+/* nutrition */
+.puces-ligne { display: flex; gap: 6px; overflow-x: auto; margin: 8px -14px 0; padding: 2px 14px 4px; scrollbar-width: none; }
+.puces-ligne::-webkit-scrollbar { display: none; }
+.puces-ligne .puce { flex: none; white-space: nowrap; }
+.puce-select { width: auto; min-height: 34px; margin: 0; padding: 6px 12px; border-radius: 999px; font-size: .88rem; flex: none; }
+.puce-select.on { background: #1f1f1c; color: #fff; }
+.bouton-nutri { margin: 2px 0 8px; background: var(--ciel); }
+.nutri { background: rgba(255, 255, 255, .75); border-radius: 22px; padding: 12px 14px; margin: 4px 0 12px; }
+.nutri .pills { padding: 0 0 8px; }
+.nutri table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+.nutri th { font-size: .75rem; font-weight: 600; color: var(--gris); text-align: right; padding: 4px 0 6px 8px; }
+.nutri td { padding: 7px 0; border-top: 1px solid rgba(31, 31, 28, .08); text-align: right; font-weight: 700; white-space: nowrap; padding-left: 8px; }
+.nutri td:first-child { text-align: left; font-weight: 500; padding-left: 0; }
+.nutri tr.sous-ligne td { font-size: .85rem; color: var(--gris); border-top: 0; padding-top: 0; }
+.nutri tr.sous-ligne td:first-child { padding-left: 14px; }
+.nutri details summary { cursor: pointer; font-weight: 600; font-size: .9rem; padding: 6px 0; }
+.detail-nutri { list-style: none; padding: 0; margin: 0; font-size: .85rem; }
+.detail-nutri li { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; padding: 5px 0; border-top: 1px solid rgba(31, 31, 28, .08); }
+.detail-nutri small { grid-column: 1 / -1; font-size: .75rem; }
