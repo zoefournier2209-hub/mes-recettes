@@ -354,3 +354,7 @@ li.coche .art-btn .nom-art, li.coche .art-btn .qte { text-decoration: line-throu
 .detail-nutri { list-style: none; padding: 0; margin: 0; font-size: .85rem; }
 .detail-nutri li { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; padding: 5px 0; border-top: 1px solid rgba(31, 31, 28, .08); }
 .detail-nutri small { grid-column: 1 / -1; font-size: .75rem; }
+
+/* saison */
+.saison { margin: 10px 0; padding: 8px 12px; border-radius: 14px; background: var(--peche); font-size: .88rem; }
+.saison.ok { background: var(--citron); }

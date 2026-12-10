@@ -88,6 +88,12 @@ Une fois l'import fait, vous pouvez supprimer le fichier de votre téléphone.
     Par défaut, seules les recettes qui contiennent **tous** les ingrédients choisis s'affichent ; touchez
     « Avec au moins un » pour élargir.
 
+## Saison et nutrition
+
+- **🍂 De saison** : dans 📖 Recettes, « Avec ce que j'ai » et 🎲 Tirage. Une recette est « de saison » quand tous ses fruits et légumes frais le sont ce mois-ci, d'après le calendrier de l'ADEME (impactco2.fr). Les produits surgelés, en boîte ou séchés, et les basiques (ail, oignon, échalote, citron, fruits secs, fruits importés toute l'année), ne comptent pas. La fiche d'une recette indique ce qui n'est pas de saison, et à quelle période ça l'est.
+- **💪 🌾 🍬 🍞 🔥 Filtres nutrition** : riche en protéines (au moins 20 % des calories), riche en fibres (au moins 3 g pour 100 kcal), peu de sucres (5 g au plus pour 100 g), pauvre en glucides (20 g au plus par portion) et calories par portion. Seules les recettes dont l'estimation est fiable sont retenues.
+- **📊 Valeurs nutritionnelles** : bouton dans chaque fiche recette. Ce sont des estimations calculées à partir de la table Ciqual de l'Anses (ingrédients crus), à ± 20 % environ. « Détail du calcul » montre l'aliment retenu et le poids compté pour chaque ingrédient.
+
 ## Sauvegarder vos données
 
 Votre planning, vos favoris et vos listes sont enregistrés **uniquement sur ce téléphone**.

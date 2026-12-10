@@ -59,16 +59,16 @@ const S = {
   courses: {},           // { "2026-12-07": { coches: {cle:true}, manuels: [{id, texte, rayon}] } }
   reglages: {
     portions: 2,
-    placard: { items: [], bases: true, cat: "", manqueMax: 3, tous: true },
+    placard: { items: [], bases: true, cat: "", manqueMax: 3, tous: true, nutri: [], kcalMax: 0, saison: false },
     modeCourses: "preparer", // ou "magasin"
     triCourses: "rayon",     // ou "recette"
     habituels: [],       // articles ajoutés souvent : [{texte}]
     rayonsPerso: {},     // nom normalisé -> rayon choisi à la main
     tirage: { catsMidi: [], catsSoir: [], memeCats: true, tempsMax: 0, favoris: false, avec: "", sans: "",
-              jours: [0, 1, 2, 3, 4, 5, 6], repas: ["midi", "soir"], remplacer: false, nutri: [], kcalMax: 0 },
+              jours: [0, 1, 2, 3, 4, 5, 6], repas: ["midi", "soir"], remplacer: false, nutri: [], kcalMax: 0, saison: false },
   },
   semaine: lundi(new Date()),
-  filtres: { q: "", cat: "", ing: "", tempsMax: 0, favoris: false, nutri: [], kcalMax: 0 },
+  filtres: { q: "", cat: "", ing: "", tempsMax: 0, favoris: false, nutri: [], kcalMax: 0, saison: false },
   modeRecettes: "toutes", // ou "placard" : recettes faisables avec ce que j'ai
   placardOuvert: new Set(), // catégories dépliées dans "choisir par catégorie"
   coursesOuvert: new Set(), // sections repliables ouvertes dans la liste de courses
@@ -311,6 +311,7 @@ function correspond(r, f) {
   if (f.ing && !norm(f.ing).split(",").map((x) => x.trim()).filter(Boolean).every((x) => r._ing.includes(x))) return false;
   if (f.sans && norm(f.sans).split(",").map((x) => x.trim()).filter(Boolean).some((x) => r._ing.includes(x))) return false;
   if (f.q && !norm(f.q).split(/\s+/).every((m) => r._q.includes(m))) return false;
+  if (f.saison && !saisonRecette(r).ok) return false;
   if ((f.nutri && f.nutri.length) || f.kcalMax) {
     const n = nutriRecette(r);
     if (!n || !n.fiable) return false;
@@ -320,18 +321,57 @@ function correspond(r, f) {
   return true;
 }
 
+/* ====================================================================== saison (calendrier ADEME, voir saison.js) */
+const MOIS_LONG = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+// surgelé, en boîte, séché, jus… : disponible toute l'année, pas jugé
+const HORS_FRAIS = /surgel|congel|conserve|en boite|boite de|bocal|\bsech|\bsecs?\b|deshydrat|lyophil|confit|\bjus\b|coulis|concentre|compote|confiture|marmelade|sirop|en poudre|pelee|concasse|pulpe|passata|sauce tomate|puree de|appertis|au naturel|creme de|liqueur/;
+function moisCourant() { return new Date().getMonth() + 1; }
+function periode(mois) {
+  // mois consécutifs (en tenant compte du passage décembre -> janvier) : « juin à septembre »
+  if (mois.length >= 12) return "toute l'année";
+  const debut = mois.find((m) => !mois.includes(m === 1 ? 12 : m - 1));
+  const fin = mois.find((m) => !mois.includes(m === 12 ? 1 : m + 1));
+  if (mois.length && debut && fin && mois.length === ((fin - debut + 12) % 12) + 1) return debut === fin ? MOIS_LONG[debut - 1] : `${MOIS_LONG[debut - 1]} à ${MOIS_LONG[fin - 1]}`;
+  return mois.map((m) => MOIS_LONG[m - 1]).join(", ");
+}
+/* {produits: [{nom, slug, ok}], hors: [...], ok} pour le mois donné ; ok = au moins un produit frais suivi, tous de saison */
+function saisonRecette(r, mois = moisCourant()) {
+  if (r._saison && r._saison.mois === mois) return r._saison;
+  const vus = new Map();
+  for (const i of r.ingredients) {
+    if (i.facultatif) continue;
+    const brut = i.quantite != null ? i.nom : (i.nom || i.texte);
+    const nc = nomCourses(brut), cle = cleNom(nc);
+    if (!cle || PHRASE.test(nc) || /^zeste/.test(norm(i.unite || ""))) continue;
+    if (HORS_FRAIS.test(norm((i.texte || "") + " " + (brut || "")))) continue;
+    const regle = REGLES_SAISON.find(([m]) => m.test(cle));
+    if (!regle || vus.has(regle[1])) continue;
+    const [nom, ms] = SAISON[regle[1]];
+    vus.set(regle[1], { nom: nc, produit: nom, slug: regle[1], mois: ms, ok: ms.includes(mois) });
+  }
+  const produits = [...vus.values()], hors = produits.filter((p) => !p.ok);
+  return (r._saison = { mois, produits, hors, ok: produits.length > 0 && !hors.length });
+}
+
 /* filtres nutritionnels (communs à Recettes et Tirage) */
 const REPERES = [["proteines", "💪 Riche en protéines"], ["fibres", "🌾 Riche en fibres"], ["sucres", "🍬 Peu de sucres"], ["glucides", "🍞 Pauvre en glucides"]];
 function filtresNutri(f, basculer, choisirKcal) {
-  return `${REPERES.map(([k, l]) => `<button class="puce ${(f.nutri || []).includes(k) ? "on" : ""}" onclick="${basculer}('${k}')">${l}</button>`).join("")}
+  return `<button class="puce ${f.saison ? "on" : ""}" onclick="${basculer}('saison')">🍂 De saison</button>${REPERES.map(([k, l]) => `<button class="puce ${(f.nutri || []).includes(k) ? "on" : ""}" onclick="${basculer}('${k}')">${l}</button>`).join("")}
     <select class="puce-select ${f.kcalMax ? "on" : ""}" onchange="${choisirKcal}(+this.value)">
       ${[[0, "🔥 Calories : toutes"], [400, "🔥 Moins de 400 kcal"], [600, "🔥 Moins de 600 kcal"], [800, "🔥 Moins de 800 kcal"]]
         .map(([v, l]) => `<option value="${v}" ${v === (f.kcalMax || 0) ? "selected" : ""}>${l}</option>`).join("")}</select>`;
 }
-function basculerNutri(k) { const l = S.filtres.nutri || (S.filtres.nutri = []), i = l.indexOf(k); if (i >= 0) l.splice(i, 1); else l.push(k); filtrer("nutri", l); }
-async function basculerNutriTirage(k) { const t = S.reglages.tirage, l = t.nutri || (t.nutri = []), i = l.indexOf(k); if (i >= 0) l.splice(i, 1); else l.push(k); await sauver("reglages"); rafraichir(); }
+function basculerNutri(k) { if (k === "saison") return filtrer("saison", !S.filtres.saison); const l = S.filtres.nutri || (S.filtres.nutri = []), i = l.indexOf(k); if (i >= 0) l.splice(i, 1); else l.push(k); filtrer("nutri", l); }
+async function basculerNutriTirage(k) { if (k === "saison") return majTirage("saison", !S.reglages.tirage.saison); const t = S.reglages.tirage, l = t.nutri || (t.nutri = []), i = l.indexOf(k); if (i >= 0) l.splice(i, 1); else l.push(k); await sauver("reglages"); rafraichir(); }
 function kcalRecettes(v) { filtrer("kcalMax", v); }
 function kcalTirage(v) { majTirage("kcalMax", v); }
+function basculerNutriPlacard(k) {
+  const p = S.reglages.placard;
+  if (k === "saison") return majPlacard("saison", !p.saison);
+  const l = (p.nutri || []).slice(), i = l.indexOf(k); if (i >= 0) l.splice(i, 1); else l.push(k);
+  majPlacard("nutri", l);
+}
+function kcalPlacard(v) { majPlacard("kcalMax", v); }
 
 /* recettes déjà au planning dans la fenêtre de 3 semaines autour de la semaine visée */
 function dejaPrevues(semaine, sauf) {
@@ -346,7 +386,7 @@ function dejaPrevues(semaine, sauf) {
 function filtreTirage(repas) {
   const t = S.reglages.tirage;
   const cats = t.memeCats || repas === "midi" ? t.catsMidi : t.catsSoir;
-  return { cats, tempsMax: t.tempsMax, favoris: t.favoris, avec: t.avec, sans: t.sans, nutri: t.nutri, kcalMax: t.kcalMax };
+  return { cats, tempsMax: t.tempsMax, favoris: t.favoris, avec: t.avec, sans: t.sans, nutri: t.nutri, kcalMax: t.kcalMax, saison: t.saison };
 }
 
 /* tire une recette hors exclusions ; renvoie {recette} ou null */
@@ -618,7 +658,7 @@ VUES.tirage = {
       <label class="champ">Sans l'ingrédient
         <input type="search" value="${h(t.sans)}" placeholder="ex. champignon, tofu" onchange="majTirage('sans', this.value)"></label>
       <label class="ligne"><input type="checkbox" ${t.favoris ? "checked" : ""} onchange="majTirage('favoris', this.checked)"> Seulement mes favoris ★</label>
-      <h4>Nutrition <small>(estimations, par portion)</small></h4>
+      <h4>Saison et nutrition <small>(nutrition : estimations par portion)</small></h4>
       <div class="puces">${filtresNutri(t, "basculerNutriTirage", "kcalTirage")}</div>
       <p class="sous">${t.memeCats ? `${nbMidi} recettes possibles` : `${nbMidi} recettes possibles le midi, ${nbSoir} le soir`}
        · aucune recette ne revient à moins de 3 semaines d'écart.</p>
@@ -755,6 +795,7 @@ function recettesFaisables() {
   for (const r of S.recettes) {
     if (!r._besoins.length) continue;
     if (p.cat && !r.categories_index.includes(p.cat)) continue;
+    if (!correspond(r, { nutri: p.nutri, kcalMax: p.kcalMax, saison: p.saison })) continue;
     let utilises = 0;
     const manque = [], trouves = new Set();
     for (const b of r._besoins) {
@@ -816,6 +857,7 @@ function vuePlacard() {
           ${[[0, "Rien ne manque"], [1, "Il manque 1 ingrédient au plus"], [2, "2 au plus"], [3, "3 au plus"], [5, "5 au plus"], [-1, "Peu importe"]]
             .map(([v, l]) => `<option value="${v}" ${v === p.manqueMax ? "selected" : ""}>${l}</option>`).join("")}</select>
       </div>
+      <div class="puces-ligne">${filtresNutri(p, "basculerNutriPlacard", "kcalPlacard")}</div>
     </section>
     ${p.items.length ? `<p class="sous">${liste.length} recette${liste.length > 1 ? "s" : ""}${p.tous && p.items.length > 1 ? " contenant tous vos ingrédients" : ""} · les plus faciles à faire d'abord. Les ingrédients facultatifs ne sont pas comptés.</p>
     ${!liste.length ? `<p class="sous">Aucune recette ne correspond. Essayez de retirer un ingrédient${p.manqueMax >= 0 ? ", de choisir « Peu importe » pour ce qui manque" : ""}${p.tous ? " ou « Avec au moins un »" : ""}.</p>` : ""}
@@ -927,6 +969,7 @@ function ouvrirRecette(id, cleCreneau, portions) {
       <button class="bouton ${fav ? "on" : ""}" onclick="basculerFavori('${h(r.id)}')">${fav ? "★ Favori" : "☆ Favori"}</button>
       ${cleCreneau ? "" : `<button class="bouton principal" onclick="ajouterAuPlanning('${h(r.id)}')">📅 Planifier</button>`}
     </div>
+    ${ligneSaison(r)}
     <button class="bouton bouton-nutri" onclick="basculerNutriFiche('${h(r.id)}')">📊 Valeurs nutritionnelles</button>
     <div id="nutri-fiche"></div>
     <div class="portions grande">
@@ -942,6 +985,12 @@ function ouvrirRecette(id, cleCreneau, portions) {
     ${r.notes ? `<h3>Notes</h3><p>${h(r.notes)}</p>` : ""}
     <p><a href="${h(r.url)}" target="_blank" rel="noopener">Voir la recette sur le site de la Fée Stéphanie ↗</a></p>`);
   $("#feuille-contenu").classList.add("fiche-recette");
+}
+function ligneSaison(r) {
+  const z = saisonRecette(r), m = MOIS_LONG[z.mois - 1];
+  if (!z.produits.length) return "";
+  if (z.ok) return `<p class="saison ok">🍂 De saison en ${m} : ${h(z.produits.map((p) => p.produit.toLowerCase()).join(", "))}</p>`;
+  return `<p class="saison">🗓️ Pas de saison en ${m} : ${h(z.hors.map((p) => `${p.produit.toLowerCase()} (${periode(p.mois)})`).join(", "))}</p>`;
 }
 function fmtN(x, u) {
   if (u === "kcal") return Math.round(x) + " kcal";
@@ -1392,7 +1441,7 @@ async function partagerCourses() {
 }
 
 /* ---------------------------------------------------------------------- Réglages / sauvegarde */
-const VERSION_APPLI = "12 (valeurs nutritionnelles)";
+const VERSION_APPLI = "13 (de saison)";
 
 async function forcerMiseAJour() {
   if (!navigator.onLine) return toast("Connectez-vous à Internet pour mettre à jour.");
