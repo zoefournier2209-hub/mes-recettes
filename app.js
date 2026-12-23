@@ -5,7 +5,7 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[’']/g, "'").trim();
+const norm = (s) => String(s || "").toLowerCase().replace(/œ/g, "oe").replace(/æ/g, "ae").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[’']/g, "'").trim();
 const JOURS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
 const REPAS = [["midi", "Midi"], ["soir", "Soir"]];
 const MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
@@ -59,16 +59,16 @@ const S = {
   courses: {},           // { "2026-12-07": { coches: {cle:true}, manuels: [{id, texte, rayon}] } }
   reglages: {
     portions: 2,
-    placard: { items: [], bases: true, cat: "", manqueMax: 3, tous: true, nutri: [], kcalMax: 0, saison: false },
+    placard: { items: [], bases: true, cat: "", manqueMax: 3, tous: true, nutri: [], kcalMax: 0, saison: false, blog: "" },
     modeCourses: "preparer", // ou "magasin"
     triCourses: "rayon",     // ou "recette"
     habituels: [],       // articles ajoutés souvent : [{texte}]
     rayonsPerso: {},     // nom normalisé -> rayon choisi à la main
     tirage: { catsMidi: [], catsSoir: [], memeCats: true, tempsMax: 0, favoris: false, avec: "", sans: "",
-              jours: [0, 1, 2, 3, 4, 5, 6], repas: ["midi", "soir"], remplacer: false, nutri: [], kcalMax: 0, saison: false },
+              jours: [0, 1, 2, 3, 4, 5, 6], repas: ["midi", "soir"], remplacer: false, nutri: [], kcalMax: 0, saison: false, blog: "" },
   },
   semaine: lundi(new Date()),
-  filtres: { q: "", cat: "", ing: "", tempsMax: 0, favoris: false, nutri: [], kcalMax: 0, saison: false },
+  filtres: { q: "", cat: "", ing: "", tempsMax: 0, favoris: false, nutri: [], kcalMax: 0, saison: false, blog: "" },
   modeRecettes: "toutes", // ou "placard" : recettes faisables avec ce que j'ai
   placardOuvert: new Set(), // catégories dépliées dans "choisir par catégorie"
   coursesOuvert: new Set(), // sections repliables ouvertes dans la liste de courses
@@ -84,6 +84,22 @@ async function sauver(...cles) {
   }
 }
 
+/* plusieurs blogs : chaque recette sait de quel blog elle vient */
+const BLOG_HISTORIQUE = "La Fée Stéphanie";   // le premier fichier importé ne précisait pas son blog
+const BLOGS_VEGANS = new Set(["La Fée Stéphanie"]);   // pour la nutrition : « lait », « beurre »… y sont végétaux
+function blogDe(r) { return r.blog || (/clemfoodie\.com/.test(r.url || "") ? "Clem Foodie" : BLOG_HISTORIQUE); }
+function urlBlog(b) { return ((S.infosBlogs || {})[b] || {}).url || ""; }
+function categoriesDe(blog) { return blog ? ((S.infosBlogs[blog] || {}).categories || []) : S.categories; }
+/* choix « Tous / blog A / blog B », affiché seulement s'il y a plusieurs blogs */
+function choixBlog(actuel, fn) {
+  if (S.blogs.length < 2) return "";
+  return `<div class="segments petit choix-blog">${["", ...S.blogs].map((b) =>
+    `<button class="${b === (actuel || "") ? "on" : ""}" data-b="${h(b)}" onclick="${fn}(this.dataset.b)">${b ? h(b) : "Tous les blogs"}</button>`).join("")}</div>`;
+}
+function blogRecettes(b) { if (b && S.filtres.cat && !categoriesDe(b).includes(S.filtres.cat)) S.filtres.cat = ""; filtrer("blog", b); }
+function blogTirage(b) { majTirage("blog", b); }
+function blogPlacard(b) { majPlacard("blog", b); }
+
 async function charger() {
   await DB.ouvrir();
   const [rec, cats, fav, plan, crs, reg] = await Promise.all([
@@ -92,7 +108,14 @@ async function charger() {
   ]);
   S.recettes = rec.sort((a, b) => a.titre.localeCompare(b.titre, "fr"));
   S.parId = new Map(rec.map((r) => [r.id, r]));
-  S.categories = cats || [];
+  for (const r of rec) r.blog = blogDe(r);
+  // un blog par fichier importé : { nom: { url, categories } } (ancien format : une simple liste de catégories)
+  S.infosBlogs = Array.isArray(cats) || !cats ? (rec.length ? { [BLOG_HISTORIQUE]: { url: "https://www.lafeestephanie.com", categories: cats || [] } } : {}) : cats;
+  const nb = new Map();
+  for (const r of rec) nb.set(r.blog, (nb.get(r.blog) || 0) + 1);
+  S.blogs = [...nb.keys()].sort((a, b) => nb.get(b) - nb.get(a));
+  S.nbParBlog = nb;
+  S.categories = [...new Set(S.blogs.flatMap((b) => (S.infosBlogs[b] || {}).categories || []))];
   S.favoris = new Set(fav || []);
   S.planning = plan || {};
   S.courses = crs || {};
@@ -246,11 +269,12 @@ const RAYONS = [
   ["Fruits et légumes", "🥕"], ["Herbes et épices", "🌿"], ["Frais (tofu, yaourts, crèmes)", "🧊"],
   ["Laits végétaux et boissons", "🥛"], ["Pâtes, riz et céréales", "🍝"], ["Légumineuses", "🫘"],
   ["Farines, sucres et pâtisserie", "🧁"], ["Fruits secs et graines", "🥜"], ["Condiments, sauces et conserves", "🥫"],
-  ["Huiles", "🫒"], ["Boulangerie", "🥖"], ["Surgelés", "❄️"], ["Autres", "🛍️"], ["Placard (à vérifier)", "🧂"],
+  ["Huiles", "🫒"], ["Boulangerie", "🥖"], ["Viandes, poissons et œufs", "🥩"], ["Surgelés", "❄️"], ["Autres", "🛍️"], ["Placard (à vérifier)", "🧂"],
 ];
 const REGLES_RAYONS = [
   ["Placard (à vérifier)", /^(gros |fleur de )?sel\b|^poivre\b|^eau\b|^sel,? (et )?poivre/],
   ["Surgelés", /surgel/],
+  ["Viandes, poissons et œufs", /^(?!.*(vegeta|vegan|bouillon|sauce|fond de|cube))(?:.*\b)?(poulet|dinde|boeuf|bœuf|veau|porc|agneau|canard|jambon|lardons?|bacon|chorizo|pancetta|prosciutto|coppa|speck|bresaola|guanciale|saucisses?|merguez|viande|steak hache|escalope|filet mignon|saumon|cabillaud|thon|crevettes?|gambas|poissons?|truite|sardines?|maquereau|colin|lieu|dorade|loup|\bbar\b|moules?|saint[- ]jacques|anchois|calamars?|seiche|poulpe|haddock|merlu|oeufs?|œufs?|jaunes? d'(oeuf|œuf)|blancs? d'(oeuf|œuf))\b/],
   ["Huiles", /^(l')?huiles?\b/],
   ["Herbes et épices", /graines? de (moutarde|fenouil|cumin|coriandre|carvi)|noix de muscade|(ail|oignon|gingembre)\b.*\bpoudre|^(ail|oignon) seche/],
   ["Condiments, sauces et conserves", /pesto|tomates? (pelee|sechee|concassee)|concentre de tomate|lait de coco|creme de coco/],
@@ -303,6 +327,7 @@ function cleNom(nom) {
 
 /* ====================================================================== filtres et tirage */
 function correspond(r, f) {
+  if (f.blog && r.blog !== f.blog) return false;
   if (f.cats && f.cats.length && !r.categories_index.some((c) => f.cats.includes(c))) return false;
   if (f.cat && !r.categories_index.includes(f.cat)) return false;
   if (f.tempsMax && !(r.temps_total_min != null && r.temps_total_min <= f.tempsMax)) return false;
@@ -386,7 +411,7 @@ function dejaPrevues(semaine, sauf) {
 function filtreTirage(repas) {
   const t = S.reglages.tirage;
   const cats = t.memeCats || repas === "midi" ? t.catsMidi : t.catsSoir;
-  return { cats, tempsMax: t.tempsMax, favoris: t.favoris, avec: t.avec, sans: t.sans, nutri: t.nutri, kcalMax: t.kcalMax, saison: t.saison };
+  return { cats, tempsMax: t.tempsMax, favoris: t.favoris, avec: t.avec, sans: t.sans, nutri: t.nutri, kcalMax: t.kcalMax, saison: t.saison, blog: t.blog };
 }
 
 /* tire une recette hors exclusions ; renvoie {recette} ou null */
@@ -530,6 +555,8 @@ function nutriRecette(r) {
     if (/^huile/.test(cle) && (gr > 250 || /friture|frire|bain d'huile/.test(norm(i.texte || "")))) { gr *= 0.1; note = " (friture : ~10 % compté)"; }
     comptees++;
     let code = regle[1];
+    // blog non végan : « lait », « crème », « beurre », « yaourt » sont des produits laitiers
+    if (regle[4]._animal && !BLOGS_VEGANS.has(r.blog)) code = regle[4]._animal;
     const txt = norm(i.texte || brut);
     if (/\b(cuit|cuite|cuits|cuites|en boite|en conserve|egoutte|egouttes|precuit)/.test(txt) && regle[4].cuit) code = regle[4].cuit;
     else if (/\b(sec|secs|seche|seches|a faire tremper|trempes?)\b/.test(txt) && regle[4].sec) code = regle[4].sec;
@@ -636,11 +663,12 @@ VUES.tirage = {
   titre: "Tirage au sort",
   rendu() {
     const t = S.reglages.tirage;
-    const puces = (sel, groupe) => S.categories.map((c) =>
+    const puces = (sel, groupe) => categoriesDe(t.blog).map((c) =>
       `<button class="puce ${sel.includes(c) ? "on" : ""}" onclick="basculerCat('${groupe}', this.dataset.c)" data-c="${h(c)}">${h(c)}</button>`).join("");
     const nbMidi = S.recettes.filter((r) => r.ingredients.length && correspond(r, filtreTirage("midi"))).length;
     const nbSoir = S.recettes.filter((r) => r.ingredients.length && correspond(r, filtreTirage("soir"))).length;
     return `
+    ${S.blogs.length > 1 ? `<section class="carte"><h2>Blog</h2>${choixBlog(t.blog, "blogTirage")}</section>` : ""}
     <section class="carte">
       <h2>Catégories de l'index</h2>
       <label class="ligne"><input type="checkbox" ${t.memeCats ? "checked" : ""} onchange="majTirage('memeCats', this.checked)"> Mêmes catégories le midi et le soir</label>
@@ -750,17 +778,23 @@ let photoCats = null;
 function ronds(cat) {
   if (!photoCats) {
     photoCats = new Map();
-    for (const r of S.recettes) for (const c of r.categories_index) if (!photoCats.has(c) && r.ingredients.length) photoCats.set(c, r.id);
+    // une photo différente pour chaque catégorie quand c'est possible
+    const prises = new Set();
+    for (const c of S.categories) {
+      const r = S.recettes.find((x) => x.ingredients.length && x.categories_index.includes(c) && !prises.has(x.id))
+        || S.recettes.find((x) => x.categories_index.includes(c));
+      if (r) { photoCats.set(c, r.id); prises.add(r.id); }
+    }
   }
   const rond = (c, contenu, lib) => `<button class="cat-rond ${c === cat ? "on" : ""}" onclick="filtrer('cat', '${h(c)}'); window.scrollTo(0, 0)">
     <span class="rond-img">${contenu}</span><span class="lib">${h(lib)}</span></button>`;
-  return rond("", "📖", "Toutes") + S.categories.map((c) => rond(c, photoCats.has(c) ? photo(photoCats.get(c)) : "🍽", c)).join("");
+  return rond("", "📖", "Toutes") + categoriesDe(S.filtres.blog).map((c) => rond(c, photoCats.has(c) ? photo(photoCats.get(c)) : "🍽", c)).join("");
 }
 
 function vueToutes() {
     const f = S.filtres;
     const liste = S.recettes.filter((r) => correspond(r, f));
-    return `
+    return `${choixBlog(f.blog, "blogRecettes")}
       <div class="cats-rond">${ronds(f.cat)}</div>
       <div class="recherche">
         <input id="q" type="search" placeholder="Rechercher une recette…" value="${h(f.q)}" oninput="filtrer('q', this.value)">
@@ -795,7 +829,7 @@ function recettesFaisables() {
   for (const r of S.recettes) {
     if (!r._besoins.length) continue;
     if (p.cat && !r.categories_index.includes(p.cat)) continue;
-    if (!correspond(r, { nutri: p.nutri, kcalMax: p.kcalMax, saison: p.saison })) continue;
+    if (!correspond(r, { nutri: p.nutri, kcalMax: p.kcalMax, saison: p.saison, blog: p.blog })) continue;
     let utilises = 0;
     const manque = [], trouves = new Set();
     for (const b of r._besoins) {
@@ -852,12 +886,13 @@ function vuePlacard() {
       </div>
       <div class="filtres">
         <select onchange="majPlacard('cat', this.value)"><option value="">Toutes catégories</option>
-          ${S.categories.map((c) => `<option ${c === p.cat ? "selected" : ""}>${h(c)}</option>`).join("")}</select>
+          ${categoriesDe(p.blog).map((c) => `<option ${c === p.cat ? "selected" : ""}>${h(c)}</option>`).join("")}</select>
         <select onchange="majPlacard('manqueMax', +this.value)">
           ${[[0, "Rien ne manque"], [1, "Il manque 1 ingrédient au plus"], [2, "2 au plus"], [3, "3 au plus"], [5, "5 au plus"], [-1, "Peu importe"]]
             .map(([v, l]) => `<option value="${v}" ${v === p.manqueMax ? "selected" : ""}>${l}</option>`).join("")}</select>
       </div>
       <div class="puces-ligne">${filtresNutri(p, "basculerNutriPlacard", "kcalPlacard")}</div>
+      ${choixBlog(p.blog, "blogPlacard")}
     </section>
     ${p.items.length ? `<p class="sous">${liste.length} recette${liste.length > 1 ? "s" : ""}${p.tous && p.items.length > 1 ? " contenant tous vos ingrédients" : ""} · les plus faciles à faire d'abord. Les ingrédients facultatifs ne sont pas comptés.</p>
     ${!liste.length ? `<p class="sous">Aucune recette ne correspond. Essayez de retirer un ingrédient${p.manqueMax >= 0 ? ", de choisir « Peu importe » pour ce qui manque" : ""}${p.tous ? " ou « Avec au moins un »" : ""}.</p>` : ""}
@@ -901,6 +936,7 @@ function carteRecette(r, extra = "") {
       ${r.categories_index[0] ? `<span class="tag-coin">🍴 ${h(r.categories_index[0])}</span>` : ""}
       ${fav ? `<span class="badge-fav">★</span>` : ""}</div>
     <div class="titre-recette">${h(r.titre)}</div>
+    ${S.blogs.length > 1 ? `<div class="source-blog">${h(r.blog)}</div>` : ""}
     <div class="pills">${r.temps_total_min != null ? `<span class="pill lilas">🕒 ${dureeLisible(r.temps_total_min)}</span>` : ""}
       ${nbIng ? `<span class="pill peche">🥕 ${nbIng} ingrédient${nbIng > 1 ? "s" : ""}</span>` : ""}
       ${r.portions ? `<span class="pill citron">👤 ${r.portions}</span>` : ""}</div>
@@ -962,7 +998,7 @@ function ouvrirRecette(id, cleCreneau, portions) {
   ouvrirFeuille(`
     ${photo(r.id, "grande")}
     <h2>${h(r.titre)}</h2>
-    <p class="sous">${h(r.categories_index.join(" · "))}</p>
+    <p class="sous">${h([...r.categories_index, ...(S.blogs.length > 1 ? [r.blog] : [])].join(" · "))}</p>
     <div class="infos" style="grid-template-columns: repeat(${Math.min(infos.length, 4)}, 1fr)">${infos.slice(0, 4).map(([l, v]) => `<div><small>${l}</small><b>${h(v)}</b></div>`).join("")}</div>
     ${!temps && r.temps_texte.length ? `<p class="sous">${h(r.temps_texte.join(" · "))}</p>` : ""}
     <div class="actions">
@@ -983,7 +1019,7 @@ function ouvrirRecette(id, cleCreneau, portions) {
     <h3>Ingrédients</h3><ul class="ingredients">${ings || "<li class='sous'>Non trouvés sur la page</li>"}</ul>
     <h3>Préparation</h3><ol class="etapes">${r.etapes.map((e) => `<li>${h(e)}</li>`).join("") || "<li class='sous'>Non trouvée sur la page</li>"}</ol>
     ${r.notes ? `<h3>Notes</h3><p>${h(r.notes)}</p>` : ""}
-    <p><a href="${h(r.url)}" target="_blank" rel="noopener">Voir la recette sur le site de la Fée Stéphanie ↗</a></p>`);
+    <p><a href="${h(r.url)}" target="_blank" rel="noopener">Voir la recette sur le site de ${h(r.blog)} ↗</a></p>`);
   $("#feuille-contenu").classList.add("fiche-recette");
 }
 function ligneSaison(r) {
@@ -1441,7 +1477,7 @@ async function partagerCourses() {
 }
 
 /* ---------------------------------------------------------------------- Réglages / sauvegarde */
-const VERSION_APPLI = "13 (de saison)";
+const VERSION_APPLI = "14 (plusieurs blogs)";
 
 async function forcerMiseAJour() {
   if (!navigator.onLine) return toast("Connectez-vous à Internet pour mettre à jour.");
@@ -1471,9 +1507,12 @@ VUES.reglages = {
     <section class="carte">
       <h2>Recettes</h2>
       <p>${S.recettes.length ? `<b>${S.recettes.length}</b> recettes enregistrées sur cet appareil.` : "Aucune recette importée."}</p>
-      <label class="bouton">📥 ${S.recettes.length ? "Remplacer par un nouveau fichier de recettes" : "Importer le fichier de recettes"}
+      ${S.blogs.length ? `<ul class="liste-blogs">${S.blogs.map((b) => `<li><span><b>${h(b)}</b> · ${S.nbParBlog.get(b)} recettes</span>
+        ${S.blogs.length > 1 ? `<button class="bouton petit" data-b="${h(b)}" onclick="retirerBlog(this.dataset.b)">Retirer</button>` : ""}</li>`).join("")}</ul>` : ""}
+      <label class="bouton">📥 ${S.recettes.length ? "Ajouter ou mettre à jour un blog" : "Importer le fichier de recettes"}
         <input type="file" accept=".json,application/json" hidden onchange="importerRecettes(this.files[0])"></label>
-      <p class="sous">Votre planning, vos favoris et vos listes sont conservés lors d'un remplacement.</p>
+      <p class="sous">Choisissez le fichier de recettes d'un blog : il s'ajoute aux autres blogs, ou remplace l'ancienne version du même blog.
+      Votre planning, vos favoris et vos listes sont conservés.</p>
     </section>
     <section class="carte">
       <h2>Préférences</h2>
@@ -1494,7 +1533,7 @@ VUES.reglages = {
     </section>
     <section class="carte">
       <h2>À propos</h2>
-      <p class="sous">Recettes de <a href="https://www.lafeestephanie.com" target="_blank" rel="noopener">La Fée Stéphanie</a>,
+      <p class="sous">Recettes de ${(S.blogs.length ? S.blogs : [BLOG_HISTORIQUE]).map((b) => urlBlog(b) ? `<a href="${h(urlBlog(b))}" target="_blank" rel="noopener">${h(b)}</a>` : h(b)).join(" et ")},
       extraites pour un usage personnel. Fonctionne hors connexion une fois installée.</p>
       <p class="sous">Version de l'appli : <b>${VERSION_APPLI}</b></p>
       <button class="bouton" onclick="forcerMiseAJour()">🔄 Mettre à jour l'appli</button>
@@ -1509,21 +1548,41 @@ async function importerRecettes(fichier) {
   try {
     const data = JSON.parse(await fichier.text());
     if (data.format !== "recettes-perso" || !Array.isArray(data.recettes)) throw new Error("Ce fichier n'est pas un fichier de recettes.");
-    await installerPaquet(data);
-    toast(`✅ ${S.recettes.length} recettes importées`);
+    const n = await installerPaquet(data);
+    toast(`✅ ${n} recettes importées (${data.blog || BLOG_HISTORIQUE})`);
     location.hash = "#semaine"; aller("semaine");
   } catch (e) {
     toast("Import impossible : " + e.message, 6000);
   }
 }
 
+/* un fichier = un blog : ses recettes remplacent celles du même blog, les autres blogs restent */
 async function installerPaquet(data) {
-  await DB.vider("recettes"); await DB.vider("photos"); photoCats = null;
-  await DB.tx("recettes", "readwrite", (o) => { for (const r of data.recettes) o.put(r); });
+  const blog = data.blog || BLOG_HISTORIQUE;
+  await enleverBlog(blog);
+  await DB.tx("recettes", "readwrite", (o) => { for (const r of data.recettes) o.put({ ...r, blog }); });
   await DB.tx("photos", "readwrite", (o) => { for (const [k, v] of Object.entries(data.photos || {})) o.put(v, k); });
-  await DB.put("kv", data.categories || [], "categories");
-  cachePhotos.clear();
+  const infos = { ...(S.infosBlogs || {}) };
+  infos[blog] = { url: data.url_blog || (blog === BLOG_HISTORIQUE ? "https://www.lafeestephanie.com" : ""), categories: data.categories || [] };
+  await DB.put("kv", infos, "categories");
+  photoCats = null; cachePhotos.clear();
   await charger();
+  return data.recettes.length;
+}
+async function enleverBlog(blog) {
+  const ids = S.recettes.filter((r) => r.blog === blog).map((r) => r.id);
+  await DB.tx("recettes", "readwrite", (o) => { for (const id of ids) o.delete(id); });
+  await DB.tx("photos", "readwrite", (o) => { for (const id of ids) o.delete(id); });
+  if (S.infosBlogs) { const infos = { ...S.infosBlogs }; delete infos[blog]; await DB.put("kv", infos, "categories"); }
+}
+async function retirerBlog(blog) {
+  if (!confirm(`Retirer les ${S.nbParBlog.get(blog)} recettes de ${blog} de cet appareil ? Vous pourrez les réimporter plus tard.`)) return;
+  await enleverBlog(blog);
+  for (const o of [S.filtres, S.reglages.tirage, S.reglages.placard]) if (o.blog === blog) o.blog = "";
+  await sauver("reglages");
+  photoCats = null; cachePhotos.clear();
+  await charger();
+  toast(`${blog} retiré`); rafraichir();
 }
 
 function telecharger(nom, contenu) {

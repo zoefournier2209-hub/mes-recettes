@@ -1,7 +1,7 @@
 /* Service worker : garde l'application disponible hors connexion.
    Les recettes et photos sont dans IndexedDB, pas ici. */
-const VERSION = "mes-recettes-v13";
-const FICHIERS = ["./", "index.html", "nutrition.js", "nutrition.js?v=13", "saison.js", "saison.js?v=13", "app.js", "app.js?v=13", "style.css", "style.css?v=13", "manifest.webmanifest",
+const VERSION = "mes-recettes-v14";
+const FICHIERS = ["./", "index.html", "nutrition.js", "nutrition.js?v=14", "saison.js", "saison.js?v=14", "app.js", "app.js?v=14", "style.css", "style.css?v=14", "manifest.webmanifest",
   "icone-192.png", "icone-512.png", "icone-180.png"];
 
 self.addEventListener("install", (e) => {

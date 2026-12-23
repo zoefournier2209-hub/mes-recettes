@@ -57,6 +57,16 @@ Une icône verte « Recettes » apparaît. **Utilisez toujours cette icône** po
 
 Une fois l'import fait, vous pouvez supprimer le fichier de votre téléphone.
 
+### Ajouter un autre blog
+
+Chaque blog a son propre fichier (par exemple **recettes-clem-foodie.json**).
+Enregistrez-le comme ci-dessus, puis dans l'appli : ⚙︎ **Réglages** → **📥 Ajouter ou mettre à jour un blog** → choisissez le fichier.
+
+- Les recettes s'**ajoutent** à celles des autres blogs. Si vous réimportez le fichier d'un blog déjà présent, sa version est remplacée, sans doublons.
+- Planning, favoris et listes de courses sont conservés.
+- Dès qu'il y a plusieurs blogs, un choix **« Tous les blogs / La Fée Stéphanie / Clem Foodie »** apparaît dans 📖 Recettes, dans « Avec ce que j'ai » et dans 🎲 Tirage.
+- Dans les Réglages, le bouton **Retirer** enlève un blog de l'appareil (vous pourrez le réimporter plus tard).
+
 ---
 
 ## Au quotidien

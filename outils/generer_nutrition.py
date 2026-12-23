@@ -7,7 +7,7 @@ T = json.load(open(sys.argv[1]))
 codes = set()
 for motif, code, piece, cs, u in R:
     if code: codes.add(code)
-    for k in (SEC, CUIT, "_zeste_code", "_cube_code"):
+    for k in (SEC, CUIT, "_zeste_code", "_cube_code", "_animal"):
         if k in u: codes.add(u[k])
 def vals(c):
     t = T[c]; z = lambda x: 0 if x is None else x
