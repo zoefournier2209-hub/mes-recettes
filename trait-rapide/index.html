@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<title>Mots à dessiner</title>
+<meta name="claude:search" content="Générateur de mots en français pour un jeu de dessin et de devinettes entre amis, façon Trait Rapide ou Pictionary. On appuie, on tourne le téléphone vers son équipe pendant un compte à rebours de 3 secondes, puis le mot s'affiche en très grand. Écran rouge avec un escargot dessiné au crayon, compte à rebours jaune, mot noir sur blanc.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;800&display=swap">
+<style>
+:root{color-scheme:light;--red:#e5352b;--ink:#1b1212;--yellow:#ffd426}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--red);color:#fff;font:500 17px/1.45 Rubik,system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+main{height:100%}
+section{height:100%;padding:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:20px}
+[hidden]{display:none!important}
+h1{margin:0;font-size:clamp(34px,9vmin,52px);line-height:1.05;font-weight:800}
+p{margin:0;max-width:32ch}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:4px solid var(--ink);outline-offset:-8px}
+#home svg{flex:0 1 340px;width:min(100%,440px);min-height:0}
+#new{background:#fff;color:var(--ink);font-weight:800;font-size:24px;min-height:76px;width:min(100%,360px);border-radius:20px;box-shadow:0 6px 0 #9c1a13;flex:none}
+#new:active{transform:translateY(4px);box-shadow:0 2px 0 #9c1a13}
+#again{min-height:44px;padding:0 16px;text-decoration:underline;text-underline-offset:4px}
+#count{background:var(--yellow);color:var(--ink)}
+#num{font-weight:800;font-size:min(60vmin,420px);line-height:.95;font-variant-numeric:tabular-nums}
+#count p{font-size:22px;font-weight:800;line-height:1.2}
+#cancel{min-height:44px;padding:0 20px;text-decoration:underline;text-underline-offset:4px}
+#show{background:#fff;color:var(--ink);display:flex;flex-direction:column;width:100%;height:100%;padding:16px}
+#box{flex:1;width:100%;display:flex;align-items:center;overflow:hidden}
+#word{width:100%;font-weight:800;line-height:1.05;text-align:center;display:block}
+#show small{font-size:15px;padding:8px}
+@media(orientation:landscape) and (max-height:520px){
+ #home{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-content:center;justify-items:center;gap:12px 24px}
+ #home svg{grid-row:1/span 4;height:calc(100vh - 48px)}
+ #count{gap:4px}
+}
+</style></head><body><main>
+<section id="home">
+ <svg viewBox="0 0 440 300" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="#fff" stroke-width="11" d="M20 262H300c40 0 58-26 58-60 0-22 8-36 26-46M384 156l-4-44M384 156l28-34M288 262C326 226 316 132 252 100 184 66 104 104 96 172c-8 64 58 96 108 76 50-20 60-84 18-108-38-22-84 6-80 46 4 32 44 40 58 16 8-16-4-30-18-26"/>
+  <g transform="translate(182 176) rotate(-52)" stroke="none">
+   <path fill="#ffe3b8" d="M0 0 34-15V15Z"/><path fill="#1b1212" d="M0 0 12-5.300V5.300Z"/>
+   <path fill="#ffd426" d="M34-15H150V0H34Z"/><path fill="#e0a800" d="M34 0H150V15H34Z"/>
+   <path fill="#fff" d="M150-15h14v30h-14Z"/><path fill="#1b1212" d="M164-15h12a10 10 0 0 1 10 10V5a10 10 0 0 1-10 10h-12Z"/>
+  </g>
+ </svg>
+ <h1>Mots à dessiner</h1>
+ <p>Appuie, puis tourne l’écran vers ton équipe. Le mot apparaît après 3 secondes.</p>
+ <button id="new">Nouveau mot</button>
+ <button id="again" hidden>Remontrer le même mot</button>
+</section>
+<section id="count" hidden>
+ <p>Tourne l’écran vers ton équipe</p>
+ <div id="num" role="timer">3</div>
+ <button id="cancel">Annuler</button>
+</section>
+<button id="show" hidden><span id="box"><span id="word"></span></span><small>Touche l’écran pour cacher le mot</small></button>
+</main>
+<script>
+{
+// Un mot par virgule : ajoute ou enlève librement.
+const WORDS = `
+écureuil, hérisson, autruche, pieuvre, hippocampe, chauve-souris, caméléon, flamant rose, kangourou, castor, paon, toucan, pélican, morse, raton laveur, scorpion, méduse, homard, crabe, escargot, chenille, coccinelle, moustique, sauterelle, mante religieuse, panda, koala, paresseux, rhinocéros, girafe, crocodile, dromadaire, lama, sanglier, cerf, blaireau, taupe, hamster, perroquet, hibou, cygne, vautour, cigogne, dindon, pingouin, orque, narval, espadon, requin marteau, étoile de mer, oursin, têtard, salamandre, iguane, tortue, mille-pattes, fourmilière, toile d’araignée, ruche, nid,
+ananas, artichaut, aubergine, brocoli, asperge, poireau, citrouille, grenade, pastèque, noix de coco, framboise, avocat, maïs, champignon, radis, piment, ail, cacahuète, croissant, baguette, crêpe, gaufre, raclette, fondue, sushi, hamburger, brochette, œuf au plat, omelette, lasagnes, spaghetti, choucroute, camembert, saucisson, barbe à papa, pop-corn, sucette, glace à l’italienne, pièce montée, bûche de Noël, galette des rois, pain d’épices, macaron, éclair au chocolat, tablette de chocolat, confiture, miel, moutarde, sachet de thé, smoothie,
+parapluie, parasol, boussole, sablier, loupe, jumelles, microscope, télescope, thermomètre, balance, calculatrice, agrafeuse, trombone, taille-crayon, compas, équerre, enveloppe, timbre, cachet de cire, machine à écrire, imprimante, clé USB, casque audio, microphone, télécommande, console de jeux, drone, robot, ampoule, bougie, lanterne, lampe de poche, lustre, briquet, allumette, cheminée, radiateur, ventilateur, aspirateur, lave-linge, fer à repasser, grille-pain, bouilloire, cafetière, micro-ondes, réfrigérateur, tire-bouchon, ouvre-boîte, fouet, passoire, rouleau à pâtisserie, louche, planche à découper, poubelle, balai, serpillière, éponge, robinet, baignoire, brosse à dents, sèche-cheveux, rasoir, peigne, parfum, rouge à lèvres, miroir, savon, papier toilette, balançoire, hamac, rocking-chair, canapé, lit superposé, tiroir, étagère, cintre, réveil, horloge, coffre-fort, cadenas, trousseau de clés, tapis, rideau, oreiller, escabeau, échelle, marteau, tournevis, scie, perceuse, clou, pince, hache, pelle, râteau, brouette, arrosoir, tondeuse, tuyau d’arrosage, épouvantail, nain de jardin, boîte aux lettres, sonnette, extincteur, caméra de surveillance,
+nœud papillon, cravate, écharpe, bonnet, moufle, casquette, béret, chapeau de paille, chapeau haut-de-forme, lunettes de soleil, monocle, ceinture, bretelles, salopette, kimono, maillot de bain, talon aiguille, tongs, pantoufle, botte, lacet, fermeture éclair, bouton, collier, boucle d’oreille, alliance, montre, couronne, sac à dos, valise, portefeuille, porte-monnaie, éventail, moustache, dentier, tatouage,
+montgolfière, hélicoptère, sous-marin, fusée, soucoupe volante, planeur, parachute, voilier, paquebot, pirogue, gondole, pédalo, tracteur, bulldozer, grue, camion-poubelle, ambulance, caravane, limousine, tramway, téléphérique, trottinette, monocycle, tandem, skateboard, rollers, traîneau, calèche, funiculaire, train à vapeur, feu tricolore, passage piéton, rond-point, panneau stop, station-service, embouteillage, autoroute, tunnel, pont-levis, passage à niveau, parking, pneu, volant, ceinture de sécurité, gyrophare,
+phare, moulin à vent, château fort, igloo, tipi, cabane dans les arbres, pyramide, gratte-ciel, tour Eiffel, tour de Pise, cathédrale, mosquée, colisée, statue de la Liberté, arc de triomphe, fontaine, labyrinthe, cimetière, prison, hôpital, pharmacie, boulangerie, bibliothèque, aéroport, gare, cinéma, théâtre, cirque, fête foraine, grande roue, montagnes russes, manège, zoo, aquarium, piscine, toboggan, bac à sable, terrain de tennis, stade, ferme, serre, puits, barrage, éolienne, panneau solaire, usine, grotte, mine, camping,
+volcan, cascade, iceberg, île déserte, désert, oasis, falaise, glacier, avalanche, tornade, éclair, arc-en-ciel, inondation, tremblement de terre, éclipse, comète, étoile filante, système solaire, Saturne, croissant de lune, coucher de soleil, brouillard, flocon de neige, bonhomme de neige, stalactite, palmier, sapin, saule pleureur, bonsaï, tournesol, tulipe, rose, pissenlit, trèfle à quatre feuilles, nénuphar, lierre, gland, pomme de pin, racine, souche, feu de camp, vague, marée basse, coquillage, corail, ombre, fumée, bulle de savon, écho,
+pompier, policier, facteur, boulanger, chirurgien, dentiste, coiffeur, plombier, jardinier, pêcheur, astronaute, plongeur, magicien, clown, jongleur, funambule, dompteur, chef d’orchestre, danseuse étoile, photographe, peintre, juge, professeur, serveur, mécanicien, apiculteur, détective, espion, voleur, pirate, chevalier, samouraï, ninja, viking, cow-boy, gladiateur, pharaon, momie, vampire, fantôme, zombie, squelette, sorcière, fée, sirène, licorne, dragon, centaure, cyclope, ogre, génie de la lampe, extraterrestre, père Noël, lutin, ange, roi, bouffon, jumeaux, bébé, mariée,
+piano, accordéon, violon, harpe, saxophone, trompette, batterie, tambourin, maracas, cornemuse, harmonica, flûte de Pan, xylophone, triangle, gramophone, jeu d’échecs, dominos, fléchettes, bowling, pétanque, baby-foot, toupie, yo-yo, cerf-volant, marionnette, poupée russe, puzzle, Rubik’s Cube, cheval à bascule, corde à sauter, trampoline, marelle, cache-cache, colin-maillard, tir à la corde, tir à l’arc, escrime, judo, sumo, boxe, haltérophilie, saut à la perche, plongeon, surf, ski nautique, escalade, golf, rugby, basket, badminton, patinage artistique, curling, équitation, yoga, marathon, podium, médaille, trophée, sifflet,
+trésor, carte au trésor, épée, bouclier, armure, arbalète, catapulte, canon, boomerang, ancre, longue-vue, bouteille à la mer, boule de cristal, baguette magique, potion, balai volant, tapis volant, chapeau pointu, talisman, menottes, empreinte digitale, piège à souris, cage, laisse, niche, selle, fer à cheval, diamant, lingot d’or, tirelire, carte bancaire, distributeur de billets, caisse enregistreuse, caddie, code-barres, chèque-cadeau, sapin de Noël, calendrier de l’Avent, œuf de Pâques, feu d’artifice, gâteau d’anniversaire, ballon de baudruche, confetti, masque de carnaval, guirlande, cadeau,
+béquille, plâtre, fauteuil roulant, seringue, stéthoscope, pansement, civière, radiographie, cerveau, poumon, colonne vertébrale, muscle, empreinte de pas, ronflement, éternuement, cauchemar, insomnie, coup de soleil, hoquet, fou rire, larme, bisou, câlin, poignée de main, applaudissement, selfie, pique-nique, déménagement, mariage, anniversaire, auto-stop, grève, embuscade, cambriolage, bagarre, sieste, régime, ascenseur, escalator, escalier en colimaçon, paillasson, paille, bouchon, tonneau, journal, dictionnaire, bande dessinée, tableau, sculpture, palette de peinture, origami, tricot, pelote de laine, machine à coudre, aiguille, dé à coudre, élastique, aimant, engrenage, ressort, antenne, satellite, prise électrique, pile, câble, bouée, gilet de sauvetage, tuba, palmes, canne à pêche, hameçon, filet, tente, sac de couchage, gourde, couteau suisse, drapeau, mégaphone, projecteur, tapis rouge, siège éjectable`
+.split(',').map(w=>w.trim()).filter(Boolean);
+
+const $=i=>document.getElementById(i), KEY='mots-a-dessiner-vus';
+let seen=[], word='', timer=0, lock=null, shownAt=0;
+try{const s=JSON.parse(localStorage.getItem(KEY));if(Array.isArray(s))seen=s}catch{}
+
+// Pioche au hasard parmi les mots pas encore sortis, même après fermeture de la page.
+function pick(){
+  let left=WORDS.filter(w=>!seen.includes(w));
+  if(!left.length){seen=[];left=WORDS.filter(w=>w!==word)}
+  const w=left[Math.floor(Math.random()*left.length)];
+  seen.push(w);
+  try{localStorage.setItem(KEY,JSON.stringify(seen))}catch{}
+  return w;
+}
+function view(id){for(const v of['home','count','show'])$(v).hidden=v!==id}
+function fit(){
+  if($('show').hidden)return;
+  const b=$('box'),w=$('word');let lo=20,hi=400;
+  while(hi-lo>1){
+    const m=(lo+hi)>>1;w.style.fontSize=m+'px';
+    if(w.scrollWidth<=b.clientWidth&&w.offsetHeight<=b.clientHeight)lo=m;else hi=m;
+  }
+  w.style.fontSize=lo+'px';
+}
+async function awake(){try{if(!lock||lock.released)lock=await navigator.wakeLock.request('screen')}catch{}}
+function start(){
+  awake();clearInterval(timer);
+  let n=3;$('num').textContent=n;view('count');
+  timer=setInterval(()=>{
+    if(--n>0){$('num').textContent=n;return}
+    clearInterval(timer);
+    $('word').textContent=word;view('show');fit();shownAt=Date.now();
+    try{navigator.vibrate?.(120)}catch{}
+  },1000);
+}
+function home(){clearInterval(timer);$('word').textContent='';$('again').hidden=!word;view('home')}
+$('new').onclick=()=>{word=pick();start()};
+$('again').onclick=start;
+$('cancel').onclick=home;
+$('show').onclick=()=>{if(Date.now()-shownAt>700)home()};
+addEventListener('resize',fit);
+document.fonts?.ready.then(fit);
+}
+</script></body></html>
