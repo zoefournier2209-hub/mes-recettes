@@ -90,11 +90,34 @@ const BLOGS_VEGANS = new Set(["La Fée Stéphanie"]);   // pour la nutrition : �
 function blogDe(r) { return r.blog || (/clemfoodie\.com/.test(r.url || "") ? "Clem Foodie" : BLOG_HISTORIQUE); }
 function urlBlog(b) { return ((S.infosBlogs || {})[b] || {}).url || ""; }
 function categoriesDe(blog) { return blog ? ((S.infosBlogs[blog] || {}).categories || []) : S.categories; }
-/* choix « Tous / blog A / blog B », affiché seulement s'il y a plusieurs blogs */
-function choixBlog(actuel, fn) {
+/* choix du blog : une carte par blog (photo, nom, nombre de recettes), affiché seulement s'il y a plusieurs blogs */
+const TEINTES_BLOG = ["citron", "lilas", "peche", "ciel", "rose"];
+let photosBlogs = null;
+function photoBlog(b) {
+  if (!photosBlogs) {
+    photosBlogs = new Map();
+    // une jolie photo par blog : une recette avec photo et ingrédients, prise au milieu de la liste (stable d'un affichage à l'autre)
+    for (const x of S.blogs) {
+      const l = S.recettes.filter((r) => r.blog === x && r.photo && r.ingredients.length);
+      if (l.length) photosBlogs.set(x, l[Math.floor(l.length / 2)].id);
+    }
+  }
+  return photosBlogs.get(b);
+}
+function choixBlog(actuel, fn, compact = false) {
   if (S.blogs.length < 2) return "";
-  return `<div class="segments petit choix-blog">${["", ...S.blogs].map((b) =>
-    `<button class="${b === (actuel || "") ? "on" : ""}" data-b="${h(b)}" onclick="${fn}(this.dataset.b)">${b ? h(b) : "Tous les blogs"}</button>`).join("")}</div>`;
+  const total = S.blogs.reduce((n, b) => n + S.nbParBlog.get(b), 0);
+  const carte = (b, i) => {
+    const on = b === (actuel || "");
+    const avatar = b ? (photoBlog(b) ? photo(photoBlog(b)) : "📖")
+      : S.blogs.slice(0, 3).map((x) => `<span>${photoBlog(x) ? photo(photoBlog(x)) : ""}</span>`).join("");
+    return `<button class="blog-carte ${on ? "on" : ""}" style="--t: var(--${b ? TEINTES_BLOG[i % TEINTES_BLOG.length] : "carte"})"
+      data-b="${h(b)}" onclick="${fn}(this.dataset.b)" aria-pressed="${on}">
+      <span class="blog-avatar ${b ? "" : "pile"}">${avatar}</span>
+      <span class="blog-texte"><b>${b ? h(b) : "Tous les blogs"}</b>${compact ? "" : `<small>${(b ? S.nbParBlog.get(b) : total).toLocaleString("fr")} recettes</small>`}</span>
+    </button>`;
+  };
+  return `<div class="blogs-choix">${carte("", 0)}${S.blogs.map((b, i) => carte(b, i)).join("")}</div>`;
 }
 function blogRecettes(b) { if (b && S.filtres.cat && !categoriesDe(b).includes(S.filtres.cat)) S.filtres.cat = ""; filtrer("blog", b); }
 function blogTirage(b) { majTirage("blog", b); }
@@ -133,9 +156,8 @@ function preparerRecherche() {
     const vus = new Map();
     for (const i of r.ingredients) {
       if (i.facultatif) continue;
-      const nom = nomCourses(i.quantite != null ? i.nom : (i.nom || i.texte));
-      const cle = cleNom(nom);
-      if (cle && !vus.has(cle)) vus.set(cle, nom);
+      const c = canon(nomCourses(i.quantite != null ? i.nom : (i.nom || i.texte)));
+      if (c.cle && !vus.has(c.cle)) vus.set(c.cle, c.nom);
     }
     r._besoins = [...vus].map(([cle, nom]) => ({ cle, nom }));
     for (const { cle, nom } of r._besoins) {
@@ -149,14 +171,18 @@ function preparerRecherche() {
   // ingrédients les plus courants, rangés par rayon, pour les choisir sans taper
   S.parRayon = new Map(RAYONS.map(([r]) => [r, []]));
   const candidats = tries.filter((f) => f.n >= 3 && f.nom.length >= 3 && f.nom.length <= 28 &&
-    /^[a-zà-ÿ]/i.test(f.nom) && !/[!?]|\betc\b|app[ée]tit/i.test(f.nom))
+    /^[a-zà-ÿœæ]/i.test(f.nom) && !/[!?]|\betc\b|app[ée]tit/i.test(f.nom))
     .map((f) => {
       // "Feuilles de basilic" -> "Basilic", "Dizaine d'olives noires" -> "Olives noires"
-      let nom = f.nom.replace(/^(feuilles?|bouquets?|dizaines?|douzaines?|poign[ée]es?|portions?|verres?|gouttes?|tranches?|brins?|branches?|morceaux?|pinc[ée]es?) d(e |['’]\s*)/i, "");
+      let nom = f.nom.replace(/\s*\*+$/, "").replace(/^(feuilles?|bouquets?|dizaines?|douzaines?|poign[ée]es?|portions?|verres?|gouttes?|tranches?|brins?|branches?|morceaux?|pinc[ée]es?) d(e |['’]\s*)/i, "");
       nom = nom[0].toUpperCase() + nom.slice(1);
-      return { ...f, nom, cle: cleNom(nom).replace(/-/g, " ") };
+      const c = canon(nom);
+      return { ...f, nom: c.nom, cle: c.cle };
     })
-    .filter((f) => !/http/i.test(f.nom));
+    .filter((f) => !/http/i.test(f.nom) && !PAS_INGREDIENT.test(f.cle));
+  // même ingrédient sous plusieurs noms : un seul choix, avec le total des recettes
+  { const m = new Map(); for (const f of candidats.splice(0)) { const x = m.get(f.cle); if (x) x.n += f.n; else m.set(f.cle, { ...f }); }
+    candidats.push(...[...m.values()].sort((a, b) => b.n - a.n)); }
   const rayonCle = new Map(candidats.map((f) => [f.cle, rayonDe(f.nom)]));
   // "Farine" couvre déjà "Farine blanche", "Farine complète"… (la recherche se fait sur le début du nom) : on garde la forme courte
   const courtes = new Set(candidats.map((f) => f.cle));
@@ -170,7 +196,7 @@ function preparerRecherche() {
     }
     if (couvert) { courtes.delete(f.cle); continue; }
     const l = S.parRayon.get(rayonDe(f.nom));
-    if (l && l.length < 40 && !l.some((x) => cleNom(x).replace(/-/g, " ") === f.cle)) l.push(f.nom);
+    if (l && l.length < 60 && !l.some((x) => canon(x).cle === f.cle)) l.push(f.nom);
   }
   for (const l of S.parRayon.values()) l.sort((a, b) => a.localeCompare(b, "fr"));
 }
@@ -274,7 +300,17 @@ const RAYONS = [
 const REGLES_RAYONS = [
   ["Placard (à vérifier)", /^(gros |fleur de )?sel\b|^poivre\b|^eau\b|^sel,? (et )?poivre/],
   ["Surgelés", /surgel/],
-  ["Viandes, poissons et œufs", /^(?!.*(vegeta|vegan|bouillon|sauce|fond de|cube))(?:.*\b)?(poulet|dinde|boeuf|bœuf|veau|porc|agneau|canard|jambon|lardons?|bacon|chorizo|pancetta|prosciutto|coppa|speck|bresaola|guanciale|saucisses?|merguez|viande|steak hache|steaks?|faux[- ]filet|bavette|entrecote|rumsteck|nuggets?|batonnets? de poisson|escalope|filet mignon|saumon|cabillaud|thon|crevettes?|gambas|poissons?|truite|sardines?|maquereau|colin|lieu|dorade|loup|\bbar\b|moules?|saint[- ]jacques|anchois|calamars?|seiche|poulpe|haddock|merlu|oeufs?|œufs?|jaunes? d'(oeuf|œuf)|blancs? d'(oeuf|œuf))\b/],
+  ["Légumineuses", /^jus de pois chiche|aquafaba/],
+  ["Frais (tofu, yaourts, crèmes)", /^(appenzeller|brocciu|burratina|faisselle|petits? suisses?|suisses?$|feuilles? de brick|brick|pate filo|filo|scamorza|fontina|morbier|abondance|fourme|manouri|brousse|bleu de|cream cheese|ghee)/],
+  ["Herbes et épices", /^(herbes? (aromatique|melangee|sechee)|chili en poudre|poudre de cepe)/],
+  ["Frais (tofu, yaourts, crèmes)", /^matieres? grasses?/],
+  ["Fruits et légumes", /^(airelle|pousses? de soja|graines? de grenade|cepe|pleurote|chanterelle|girolle|chataigne|ciboule|cebette|nectarine|mesclun|haricots? plats?|broccolini|bok choy|pak choi|radicchio|trevise|trevisana|kaki|pomelo|feuille de chene|citronnelle)/],
+  ["Pâtes, riz et céréales", /^(conchiglion|fregola|orzo|risoni|riso$|crozets?|ble$|ble type|bucatini|coquillettes?|granola|corn flakes|cereales|gruau)/],
+  ["Farines, sucres et pâtisserie", /^(germes? de ble|gluten de ble|levain|caramels?|bonbons? caramel|melasse|poudre a lever|biscuits?|speculoos|nocciolata|pate a tartiner)/],
+  ["Condiments, sauces et conserves", /^(gomasio|guacamole|tabasco|kimchi|pickles?|dukkah|zaatar)/],
+  ["Fruits secs et graines", /^(pignons?( de pin)?|chips de (noix de )?coco|copeaux de (noix de )?coco)/],
+  ["Placard (à vérifier)", /^(glacons?|eau$)/],
+  ["Viandes, poissons et œufs", /^(?!.*(vegeta|vegan|bouillon|sauce|fond de|cube|cornes? de b|coeurs? de b|sans oeuf|lasagne|nouille|pate))(?:.*\b)?(poulet|dinde|boeuf|bœuf|veau|porc|agneau|canard|jambon|lardons?|bacon|chorizo|pancetta|prosciutto|coppa|speck|bresaola|guanciale|saucisses?|merguez|viande|steak hache|steaks?|faux[- ]filet|bavette|entrecote|rumsteck|nuggets?|batonnets? de poisson|escalope|filet mignon|saumon|cabillaud|thon|crevettes?|gambas|poissons?|truite|sardines?|maquereau|colin|lieu|dorade|loup|\bbar\b|moules?|saint[- ]jacques|anchois|calamars?|seiche|poulpe|haddock|merlu|oeufs?|œufs?|jaunes? d'(oeuf|œuf)|blancs? d'(oeuf|œuf))\b/],
   ["Huiles", /^(l')?huiles?\b/],
   ["Herbes et épices", /graines? de (moutarde|fenouil|cumin|coriandre|carvi)|noix de muscade|(ail|oignon|gingembre)\b.*\bpoudre|^(ail|oignon) seche/],
   ["Condiments, sauces et conserves", /pesto|tomates? (pelee|sechee|concassee)|concentre de tomate|lait de coco|creme de coco/],
@@ -288,7 +324,7 @@ const REGLES_RAYONS = [
   ["Frais (tofu, yaourts, crèmes)", /tofu|tempeh|seitan|yaourt|yogourt|creme|margarine|beurre|fromage|feta|mozzarella|ricotta|parmesan|cheddar|provolone|comte|emmental|gruyere|chevre|burrata|halloumi|roquefort|gorgonzola|pecorino|mascarpone|cheese|beaufort|mimolette|\bbrie\b|camembert|reblochon|raclette|tomme|babeurre|lait ribot|pate (feuilletee|brisee|sablee|a pizza)|skyr|kefir|steak vegetal|saucisse/],
   ["Pâtes, riz et céréales", /\bpates?\b|spaghetti|penne|trofie|orecchiette|lasagne|tagliatelle|fusilli|linguine|rigatoni|farfalle|conchiglie|paccheri|macaroni|gnocchi|\briz\b|quinoa|boulgour|semoule|couscous|polenta|flocons|avoine|sarrasin|millet|\borge\b|epeautre|vermicelle|nouille|ramen|udon|soba|freekeh|amarante/],
   ["Légumineuses", /pois chiche|lentille|haricots? (rouge|blanc|noir|azuki|cannellini|borlotti|mungo|pinto)|azuki|\bfeves?\b|pois casse|edamame|lupin|graines? de soja|soja texture|proteines de soja/],
-  ["Fruits secs et graines", /amande|noisette|\bnoix\b|cajou|pistache|cacahuete|arachide|\\bpignon|graine|sesame|chia|\blin\b|tournesol|raisins? secs?|datte|abricots? secs?|figues? seches?|noix de coco|coco rape|cranberr|oleagineu/],
+  ["Fruits secs et graines", /amande|noisette|\bnoix\b|cajou|pistache|cacahuete|arachide|\bpignon|graine|sesame|chia|\blin\b|tournesol|raisins? secs?|\bdattes?\b|abricots? secs?|figues? seches?|noix de coco|coco rape|cranberr|oleagineu/],
   ["Fruits et légumes", /tomate|oignon|\bail\b|echalote|carotte|courgette|aubergine|poivron|\bchou|brocoli|epinard|salade|laitue|roquette|mache|concombre|pomme de terre|pommes de terre|patate|courge|potiron|butternut|potimarron|champignon|poireau|celeri|fenouil|artichaut|asperge|haricots? verts?|petits? pois|betterave|radis|navet|panais|avocat|citron|orange|pomme|poire|banane|fraise|framboise|myrtille|ananas|kiwi|mangue|peche|abricot|cerise|raisin|figue|melon|pasteque|gingembre|blette|endive|\bmais\b|cime di rape|kale|pamplemousse|grenade|mandarine|clementine|cresson|topinambour|patisson|piment frais|jeune pousse|legume|fruit|herbes fraiches|rhubarbe|coing|prune|mure|cassis|groseille|chou-fleur|bettes?/],
   ["Boulangerie", /\bpains?\b|\bbuns?\b|baguette|\bmie\b|galettes? de riz|feuilles? de riz|tortilla|wrap|piadin|pita|focaccia|brioche/],
 ];
@@ -305,7 +341,7 @@ function rayonDe(nom) {
 const ADJ = /^(petite?s?|gros(se)?s?|grosses|beaux?|belles?|grande?s?|bonne?s?|jeunes?|demi|moyenne?s?)\s+/i;
 const QUALIF = /\s+(frais|fra[iî]che?s?|fra[iî]chement|hach[ée]e?s?|cisel[ée]e?s?|[ée]minc[ée]e?s?|press[ée]e?s?|r[âa]p[ée]e?s?|coup[ée]e?s?|moulue?s?|nature|non sucr[ée]e?s?|bio|au choix|extra[- ]vierge|en morceaux|en d[ée]s|fin|finement|lav[ée]e?s?|cuite?s?|crue?s?|s[eè]che?s?|mûre?s?|bien|entiere?s?|du moulin|séchée?s?|pel[ée]e?s?|m[uû]re?s?|d[ée]j[àa]|grill[ée]e?s?|non sal[ée]e?s?|blanc|tiède|chaude?)$/i;
 function nomCourses(nom) {
-  let n = String(nom || "").replace(/\s+/g, " ").trim();
+  let n = String(nom || "").replace(/\*/g, "").replace(/\s+/g, " ").trim();
   n = n.split(/\s\(|,|\s+ou\s+|:|\s\+\s?|\.\s|\ssoit\s|\spour\s|\spar\s|\sà défaut|\sselon\s|\scomme\s|\s[–-]\s/i)[0].trim();
   for (let k = 0; k < 4; k++) {
     n = n.replace(/^(de la |de l['’]|du |des |de |d['’]|quelques |un peu d['’e] ?|une? |dizaines? de |douzaines? de |poign[ée]es? de )/i, "").replace(ADJ, "").trim();
@@ -324,6 +360,64 @@ function cleNom(nom) {
   return norm(nom).replace(/\(.*?\)/g, " ").replace(/[^a-z0-9' -]/g, " ")
     .split(/\s+/).filter(Boolean).map((m) => (m.length > 3 ? m.replace(/(s|x)$/, "") : m)).join(" ");
 }
+
+/* ====================================================================== synonymes d'ingrédients
+   [motif sur la clé (cleNom), nom commun, portée] — portée "partout" : même produit (liste de courses comprise) ;
+   "placard" : interchangeables pour savoir si on peut faire une recette, mais achetés séparément. */
+const SYNONYMES = [
+  [/^(ail (seche |semoule|granule|en semoule)|ail seche$|poudre d'ail)|^ail (seche )?en poudre/, "Ail en poudre", "partout"],
+  [/^(oignon seche|poudre d'oignon|oignon (seche )?en (poudre|paillette))/, "Oignon en poudre", "partout"],
+  [/^(cebette|ciboule|oignon nouveau|oignon vert|oignon de printemps)/, "Oignons nouveaux", "partout"],
+  [/^(cacao amer|cacao en poudre|cacao non sucre|poudre de cacao|cacao$)/, "Cacao en poudre", "partout"],
+  [/^(fecule de mai|maizena|fleur de mai|amidon de mai|fecule$)/, "Fécule de maïs", "partout"],
+  [/^(beurre de cacahuete|beurre d'arachide|puree d'arachide|puree de cacahuete|pate d'arachide)/, "Beurre de cacahuète", "partout"],
+  [/^(arachide|cacahuete)/, "Cacahuètes", "partout"],
+  [/^(cerneau de noi|noi$|noi de grenoble)/, "Noix", "partout"],
+  [/^(eclat de pistache|pistache)/, "Pistaches", "partout"],
+  [/^(puree de sesame|tahini|tahin|creme de sesame)/, "Purée de sésame (tahini)", "partout"],
+  [/^(graine de sesame|sesame$|sesame (blanc|noir|dore|grille))/, "Graines de sésame", "partout"],
+  [/^(pate de miso|miso)/, "Miso", "partout"],
+  [/^sauce (barbecue|bbq)|^barbecue sauce/, "Sauce barbecue", "partout"],
+  [/^(sauce )?sriracha/, "Sriracha", "partout"],
+  [/^(sauce soja|sauce tamari|tamari|shoyu|sauce shoyu)(?! sucree)/, "Sauce soja (ou tamari)", "partout"],
+  [/^(extrait de vanille|vanille|gousse de vanille|arome vanille|poudre de vanille)/, "Vanille", "partout"],
+  [/^(boule de burrata|burratina|burrata)/, "Burrata", "partout"],
+  [/^(noisette de beurre|noi de beurre|beurre (doux|demi[- ]sel|sale|fondu|mou|ramolli)|beurre$)/, "Beurre", "partout"],
+  [/^(noisette de margarine|margarine)/, "Margarine", "partout"],
+  [/^(blanc d'oeuf|jaune d'oeuf|oeuf)/, "Œufs", "partout"],
+  [/^(gamba|crevette)/, "Crevettes", "partout"],
+  [/^(filet de poulet|blanc de poulet|escalope de poulet|aiguillette de poulet|poulet$)/, "Poulet", "partout"],
+  [/^(pave de saumon|filet de saumon|saumon$|saumon frai)/, "Saumon", "partout"],
+  [/^(tomate pelee|tomate concassee|pulpe de tomate|tomate en conserve|conserve de tomate|boite de tomate|tomate en boite|chair de tomate|bocal de tomate)/, "Tomates en conserve", "partout"],
+  [/^(tomate sechee|tomate seche)/, "Tomates séchées", "partout"],
+  [/^(pois? chiche|conserve de pois? chiche|bocal de pois? chiche|boite de pois? chiche)/, "Pois chiches", "placard"],
+  [/^(gnocchi)/, "Gnocchi", "partout"],
+  [/^(lasagne)/, "Lasagnes", "partout"],
+  [/^(edamame)/, "Edamame", "placard"],
+  [/^(epinard|pousse d'epinard)/, "Épinards", "placard"],
+  [/^(petit poi|poi surgele|poi ecosse|poi frai|poi$)/, "Petits pois", "placard"],
+  [/^(salade verte|laitue|mesclun|feuille de salade|salade$)/, "Salade verte", "placard"],
+  [/^(tomate cerise|tomate datterini|tomate grappe|tomate$)/, "Tomates", "placard"],
+  [/^(cumin|graine de cumin)/, "Cumin", "placard"],
+  [/^(gousse d'ail|ail$|ail frai|tete d'ail)/, "Ail", "placard"],
+  [/^levain/, "Levain", "partout"],
+  [/^granola/, "Granola", "placard"],
+  [/^(herbe aromatique|herbe melangee|herbe sechee|herbe fraiche|herbe$)/, "Herbes aromatiques", "placard"],
+  [/^(graine de grenade|grenade)/, "Grenade", "placard"],
+  [/^(flocon d'avoine|avoine)/, "Flocons d'avoine", "partout"],
+];
+const _canon = new Map();
+/* clé commune d'un ingrédient (pour « Avec ce que j'ai » si placard=true, sinon pour la liste de courses) */
+function canon(nom, placard = true) {
+  const c = cleNom(nom).replace(/-/g, " "), k = c + (placard ? "|p" : "|c");
+  if (_canon.has(k)) return _canon.get(k);
+  const s = SYNONYMES.find(([re, , portee]) => (placard || portee === "partout") && re.test(c));
+  const res = s ? { cle: cleNom(s[1]).replace(/-/g, " "), nom: s[1] } : { cle: c, nom };
+  _canon.set(k, res);
+  return res;
+}
+// intitulés lus comme des ingrédients (« Pour la sauce », « Variante »…) : jamais proposés dans les listes de choix
+const PAS_INGREDIENT = /^(pour |preparation|variante|melange$|melange d'epice|filet$|sauces?$|epices?$|herbes?$|legumineuses?$|graines?$|legumes?$|pousses?$|ble$|soja$|suisses?$|garniture|au choix|gros$|boule$|carre$|cereales?$|glacon|recipient|infusion)/;
 
 /* ====================================================================== filtres et tirage */
 function correspond(r, f) {
@@ -824,7 +918,7 @@ function disponible(cle, termes, bases) {
 /* pour chaque recette : ce que j'ai, ce qui manque ; triées de la plus faisable à la moins faisable */
 function recettesFaisables() {
   const p = S.reglages.placard;
-  const termes = p.items.map(cleNom).filter(Boolean);
+  const termes = p.items.map((x) => canon(x).cle).filter(Boolean);
   if (!termes.length) return [];
   const res = [];
   for (const r of S.recettes) {
@@ -859,13 +953,13 @@ function vuePlacard() {
   const puces = RAYONS.filter(([r]) => groupes.has(r)).map(([r, e]) =>
     `<div class="groupe-placard"><h4>${e} ${h(r)}</h4><div class="puces">${groupes.get(r).join("")}</div></div>`).join("");
   // choisir sans taper : une catégorie dépliée = ses ingrédients les plus courants, à toucher
-  const cles = new Set(p.items.map(cleNom));
+  const cles = new Set(p.items.map((x) => canon(x).cle));
   const parCategorie = RAYONS.filter(([r]) => !r.startsWith("Placard") && (S.parRayon.get(r) || []).length).map(([r, e]) => {
     const l = S.parRayon.get(r);
-    const n = l.filter((x) => cles.has(cleNom(x))).length;
+    const n = l.filter((x) => cles.has(canon(x).cle)).length;
     return `<details ${S.placardOuvert.has(r) ? "open" : ""} ontoggle="basculerOuvert(this, '${h(r)}')">
       <summary>${e} ${h(r)}${n ? ` <span class="compte">${n}</span>` : ""}</summary>
-      <div class="puces">${l.map((x) => `<button class="puce ${cles.has(cleNom(x)) ? "on" : ""}" data-n="${h(x)}" onclick="basculerPlacard(this.dataset.n)">${h(x)}</button>`).join("")}</div>
+      <div class="puces">${l.map((x) => `<button class="puce ${cles.has(canon(x).cle) ? "on" : ""}" data-n="${h(x)}" onclick="basculerPlacard(this.dataset.n)">${h(x)}</button>`).join("")}</div>
     </details>`;
   }).join("");
   return `
@@ -910,14 +1004,14 @@ async function ajouterPlacard(ev) {
   const v = ev.target.ing.value;
   const p = S.reglages.placard;
   for (const x of v.split(",").map((t) => t.trim()).filter(Boolean)) {
-    if (!p.items.some((y) => cleNom(y) === cleNom(x))) p.items.push(x);
+    if (!p.items.some((y) => canon(y).cle === canon(x).cle)) p.items.push(x);
   }
   VUES.recettes._focusPlacard = true;
   await sauver("reglages"); rafraichir();
 }
 async function basculerPlacard(nom) {
-  const p = S.reglages.placard, c = cleNom(nom);
-  const i = p.items.findIndex((x) => cleNom(x) === c);
+  const p = S.reglages.placard, c = canon(nom).cle;
+  const i = p.items.findIndex((x) => canon(x).cle === c);
   if (i >= 0) p.items.splice(i, 1); else p.items.push(nom);
   await sauver("reglages"); rafraichir();
 }
@@ -1114,10 +1208,10 @@ function listeCourses(semaine) {
       let brut = i.quantite != null ? i.nom : (i.nom || i.texte), unite = i.unite;
       const g = !unite && /^(?:petites? |grosses? |belles? )?gousses? d['’]\s*(.*)$/i.exec(brut);
       if (g) { brut = g[1]; unite = "gousse"; }   // "1 petite gousse d'ail" = 1 gousse d'ail
-      const nom = nomCourses(brut);
-      const cle = cleNom(nom);
+      const brutNom = nomCourses(brut);
+      if (i.quantite == null && PHRASE.test(brutNom.trim())) continue;   // phrase de la recette lue comme un ingrédient
+      const { cle, nom } = canon(brutNom, false);   // « ail semoule » et « ail en poudre » : une seule ligne
       if (!cle) continue;
-      if (i.quantite == null && PHRASE.test(nom.trim())) continue;   // phrase de la recette lue comme un ingrédient
       let it = items.get(cle);
       if (!it) items.set(cle, it = { cle, nom, rayon: rayonDe(nom), familles: {}, autres: {}, sansQte: false, recettes: new Set(), details: [] });
       it.recettes.add(r.titre);
@@ -1479,7 +1573,7 @@ async function partagerCourses() {
 }
 
 /* ---------------------------------------------------------------------- Réglages / sauvegarde */
-const VERSION_APPLI = "15 (blogs traduits)";
+const VERSION_APPLI = "16 (choix des blogs, ingrédients regroupés)";
 
 async function forcerMiseAJour() {
   if (!navigator.onLine) return toast("Connectez-vous à Internet pour mettre à jour.");
@@ -1567,7 +1661,7 @@ async function installerPaquet(data) {
   const infos = { ...(S.infosBlogs || {}) };
   infos[blog] = { url: data.url_blog || (blog === BLOG_HISTORIQUE ? "https://www.lafeestephanie.com" : ""), categories: data.categories || [] };
   await DB.put("kv", infos, "categories");
-  photoCats = null; cachePhotos.clear();
+  photoCats = null; photosBlogs = null; cachePhotos.clear();
   await charger();
   return data.recettes.length;
 }
@@ -1582,7 +1676,7 @@ async function retirerBlog(blog) {
   await enleverBlog(blog);
   for (const o of [S.filtres, S.reglages.tirage, S.reglages.placard]) if (o.blog === blog) o.blog = "";
   await sauver("reglages");
-  photoCats = null; cachePhotos.clear();
+  photoCats = null; photosBlogs = null; cachePhotos.clear();
   await charger();
   toast(`${blog} retiré`); rafraichir();
 }

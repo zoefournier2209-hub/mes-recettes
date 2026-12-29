@@ -314,7 +314,7 @@ input:focus, select:focus { outline: 2px solid #1f1f1c; outline-offset: 0; }
 .recherche { background: linear-gradient(180deg, rgba(236, 244, 208, .95) 70%, rgba(236, 244, 208, 0)); -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px); margin: 0 -14px; padding: 8px 14px 12px; top: calc(64px + var(--haut)); }
 .filtres.trois { grid-template-columns: 1fr 1fr auto; }
-.cat-rond .lib { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cat-rond .lib { hyphens: auto; -webkit-hyphens: auto; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* courses : recettes liées, tri par recette */
 .recettes-art { grid-column: 1 / -1; display: block; font-size: .76rem; color: var(--gris); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
@@ -360,8 +360,22 @@ li.coche .art-btn .nom-art, li.coche .art-btn .qte { text-decoration: line-throu
 .saison.ok { background: var(--citron); }
 
 /* plusieurs blogs */
-.choix-blog { margin-bottom: 12px; overflow-x: auto; }
-.choix-blog button { white-space: nowrap; }
+/* choix du blog : cartes avec photo, défilantes */
+.blogs-choix { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0 0 14px; }
+.blog-carte { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 6px 10px 6px 6px; border-radius: 18px;
+  border: 2px solid transparent; background: var(--t, var(--carte)); font: inherit; color: var(--texte); text-align: left; cursor: pointer;
+  box-shadow: 0 1px 2px rgba(0,0,0,.06); transition: transform .15s, border-color .15s, box-shadow .15s; }
+.blog-carte.on { border-color: #1f1f1c; box-shadow: 0 3px 10px rgba(0,0,0,.12); }
+.blog-carte.on .blog-texte b::after { content: " ✓"; }
+.blog-carte:active { transform: scale(.97); }
+.blog-avatar { flex: none; width: 38px; height: 38px; border-radius: 12px; overflow: hidden; background: #fff; display: grid; place-items: center; font-size: 1.2rem; }
+.blog-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.blog-avatar.pile { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: #fff; }
+.blog-avatar.pile span { overflow: hidden; background: var(--lilas); }
+.blog-avatar.pile span:first-child:nth-last-child(3) { grid-row: span 2; }
+.blog-texte { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+.blog-texte b { font-size: .88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.blog-texte small { color: var(--gris); font-size: .74rem; margin-top: 2px; }
 .source-blog { font-size: .75rem; color: var(--gris); margin: -4px 0 6px; }
 .liste-blogs { list-style: none; padding: 0; margin: 0 0 12px; }
 .liste-blogs li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid rgba(31, 31, 28, .08); }
