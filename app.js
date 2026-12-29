@@ -274,23 +274,23 @@ const RAYONS = [
 const REGLES_RAYONS = [
   ["Placard (à vérifier)", /^(gros |fleur de )?sel\b|^poivre\b|^eau\b|^sel,? (et )?poivre/],
   ["Surgelés", /surgel/],
-  ["Viandes, poissons et œufs", /^(?!.*(vegeta|vegan|bouillon|sauce|fond de|cube))(?:.*\b)?(poulet|dinde|boeuf|bœuf|veau|porc|agneau|canard|jambon|lardons?|bacon|chorizo|pancetta|prosciutto|coppa|speck|bresaola|guanciale|saucisses?|merguez|viande|steak hache|escalope|filet mignon|saumon|cabillaud|thon|crevettes?|gambas|poissons?|truite|sardines?|maquereau|colin|lieu|dorade|loup|\bbar\b|moules?|saint[- ]jacques|anchois|calamars?|seiche|poulpe|haddock|merlu|oeufs?|œufs?|jaunes? d'(oeuf|œuf)|blancs? d'(oeuf|œuf))\b/],
+  ["Viandes, poissons et œufs", /^(?!.*(vegeta|vegan|bouillon|sauce|fond de|cube))(?:.*\b)?(poulet|dinde|boeuf|bœuf|veau|porc|agneau|canard|jambon|lardons?|bacon|chorizo|pancetta|prosciutto|coppa|speck|bresaola|guanciale|saucisses?|merguez|viande|steak hache|steaks?|faux[- ]filet|bavette|entrecote|rumsteck|nuggets?|batonnets? de poisson|escalope|filet mignon|saumon|cabillaud|thon|crevettes?|gambas|poissons?|truite|sardines?|maquereau|colin|lieu|dorade|loup|\bbar\b|moules?|saint[- ]jacques|anchois|calamars?|seiche|poulpe|haddock|merlu|oeufs?|œufs?|jaunes? d'(oeuf|œuf)|blancs? d'(oeuf|œuf))\b/],
   ["Huiles", /^(l')?huiles?\b/],
   ["Herbes et épices", /graines? de (moutarde|fenouil|cumin|coriandre|carvi)|noix de muscade|(ail|oignon|gingembre)\b.*\bpoudre|^(ail|oignon) seche/],
   ["Condiments, sauces et conserves", /pesto|tomates? (pelee|sechee|concassee)|concentre de tomate|lait de coco|creme de coco/],
-  ["Herbes et épices", /muscade|\b(cumin|curry|curcuma|paprika|cannelle|piment|safran|cardamome|girofle|ras el hanout|garam|herbes de provence|origan|thym|romarin|sauge|laurier|basilic|persil|ciboulette|coriandre|menthe|aneth|estragon|marjolaine|sarriette|fenugrec|5 epices|cinq epices|quatre epices|zaatar|sumac|poivre|vanille|gingembre en poudre|ail en poudre|poudre d'ail|oignon seche|ail semoule|baies roses)\b/],
+  ["Herbes et épices", /muscade|\b(cumin|curry|curcuma|paprika|cannelle|piment|safran|cardamome|girofle|ras el hanout|garam|herbes de provence|herbes italiennes|origan|thym|romarin|sauge|laurier|basilic|persil|ciboulette|coriandre|menthe|aneth|estragon|marjolaine|sarriette|fenugrec|5 epices|cinq epices|quatre epices|zaatar|sumac|poivre|vanille|gingembre en poudre|ail en poudre|poudre d'ail|oignon seche|ail semoule|baies roses)\b/],
   ["Fruits secs et graines", /beurre de cacahuete|beurre d'arachide|puree d'(amande|arachide|oleagineux|noisette|cajou)|puree de (cajou|sesame|noisette)/],
   ["Condiments, sauces et conserves", /levure maltee|levure nutritionnelle|lait de coco|creme de coco|\bsauce\b|tamari|shoyu|vinaigre|moutarde|ketchup|capre|olive|cornichon|concentre|coulis|passata|pulpe|tomates? (pelee|sechee|concassee)|pesto|mayonnaise|harissa|miso|bouillon|\bnori\b|algue|tahin|cube|pate de curry|sriracha|confiture|bocal|en boite|conserve/],
   ["Farines, sucres et pâtisserie", /^(chocolat|cacao|sucre|pepites)/],
   ["Fruits et légumes", /^(gouttes de )?jus d['e] ?(citron|orange|lime|pamplemousse)/],
   ["Laits végétaux et boissons", /\blait\b|boisson|\bjus\b|\bvin\b|biere|\bcafe\b|\bthe\b|limonade|eau gazeuse|sirop de (menthe|grenadine)/],
   ["Farines, sucres et pâtisserie", /farine|fecule|maizena|amidon|levure|bicarbonate|sucre|cassonade|sirop|agave|erable|\bmiel\b|chocolat|cacao|agar|gelifiant|pepites|poudre d'amande|amande en poudre|noisette en poudre|chapelure|arome|colorant|praline/],
-  ["Frais (tofu, yaourts, crèmes)", /tofu|tempeh|seitan|yaourt|yogourt|creme|margarine|beurre|fromage|feta|mozzarella|ricotta|parmesan|pate (feuilletee|brisee|sablee|a pizza)|skyr|kefir|steak vegetal|saucisse/],
+  ["Frais (tofu, yaourts, crèmes)", /tofu|tempeh|seitan|yaourt|yogourt|creme|margarine|beurre|fromage|feta|mozzarella|ricotta|parmesan|cheddar|provolone|comte|emmental|gruyere|chevre|burrata|halloumi|roquefort|gorgonzola|pecorino|mascarpone|cheese|beaufort|mimolette|\bbrie\b|camembert|reblochon|raclette|tomme|babeurre|lait ribot|pate (feuilletee|brisee|sablee|a pizza)|skyr|kefir|steak vegetal|saucisse/],
   ["Pâtes, riz et céréales", /\bpates?\b|spaghetti|penne|trofie|orecchiette|lasagne|tagliatelle|fusilli|linguine|rigatoni|farfalle|conchiglie|paccheri|macaroni|gnocchi|\briz\b|quinoa|boulgour|semoule|couscous|polenta|flocons|avoine|sarrasin|millet|\borge\b|epeautre|vermicelle|nouille|ramen|udon|soba|freekeh|amarante/],
   ["Légumineuses", /pois chiche|lentille|haricots? (rouge|blanc|noir|azuki|cannellini|borlotti|mungo|pinto)|azuki|\bfeves?\b|pois casse|edamame|lupin|graines? de soja|soja texture|proteines de soja/],
   ["Fruits secs et graines", /amande|noisette|\bnoix\b|cajou|pistache|cacahuete|arachide|\\bpignon|graine|sesame|chia|\blin\b|tournesol|raisins? secs?|datte|abricots? secs?|figues? seches?|noix de coco|coco rape|cranberr|oleagineu/],
   ["Fruits et légumes", /tomate|oignon|\bail\b|echalote|carotte|courgette|aubergine|poivron|\bchou|brocoli|epinard|salade|laitue|roquette|mache|concombre|pomme de terre|pommes de terre|patate|courge|potiron|butternut|potimarron|champignon|poireau|celeri|fenouil|artichaut|asperge|haricots? verts?|petits? pois|betterave|radis|navet|panais|avocat|citron|orange|pomme|poire|banane|fraise|framboise|myrtille|ananas|kiwi|mangue|peche|abricot|cerise|raisin|figue|melon|pasteque|gingembre|blette|endive|\bmais\b|cime di rape|kale|pamplemousse|grenade|mandarine|clementine|cresson|topinambour|patisson|piment frais|jeune pousse|legume|fruit|herbes fraiches|rhubarbe|coing|prune|mure|cassis|groseille|chou-fleur|bettes?/],
-  ["Boulangerie", /\bpain\b|baguette|\bmie\b|galettes? de riz|feuilles? de riz|tortilla|wrap|piadin|pita|focaccia|brioche/],
+  ["Boulangerie", /\bpains?\b|\bbuns?\b|baguette|\bmie\b|galettes? de riz|feuilles? de riz|tortilla|wrap|piadin|pita|focaccia|brioche/],
 ];
 
 function rayonDe(nom) {
@@ -503,7 +503,8 @@ function grammes(q, unite, regle, cle) {
   if (k === "g") return q;
   if (k === "kg") return q * 1000;
   if (k === "mg") return q / 1000;
-  if (VOLUMES[k]) return q * VOLUMES[k] * densite;
+  // en ml : la densité se déduit du poids d'une c. à s. (15 ml) quand on le connaît (farine, fromage râpé…)
+  if (VOLUMES[k]) return q * VOLUMES[k] * (cs != null ? cs / 15 : densite);
   if (k === "c a s" || k === "cas" || k === "cs") return q * (cs ?? 15 * densite);
   if (k === "c a c" || k === "cac" || k === "cc") return q * (cs ?? 15 * densite) / 3;
   const cleU = k.replace(/s$/, "").replace(/^boite$/, "boite");
@@ -999,6 +1000,7 @@ function ouvrirRecette(id, cleCreneau, portions) {
     ${photo(r.id, "grande")}
     <h2>${h(r.titre)}</h2>
     <p class="sous">${h([...r.categories_index, ...(S.blogs.length > 1 ? [r.blog] : [])].join(" · "))}</p>
+    ${r.traduit ? `<p class="avertissement">Traduit de l'anglais (titre d'origine : « ${h(r.titre_original)} »), mesures converties en grammes, ml et °C. En cas de doute, vérifiez sur le site.</p>` : ""}
     <div class="infos" style="grid-template-columns: repeat(${Math.min(infos.length, 4)}, 1fr)">${infos.slice(0, 4).map(([l, v]) => `<div><small>${l}</small><b>${h(v)}</b></div>`).join("")}</div>
     ${!temps && r.temps_texte.length ? `<p class="sous">${h(r.temps_texte.join(" · "))}</p>` : ""}
     <div class="actions">
@@ -1477,7 +1479,7 @@ async function partagerCourses() {
 }
 
 /* ---------------------------------------------------------------------- Réglages / sauvegarde */
-const VERSION_APPLI = "14 (plusieurs blogs)";
+const VERSION_APPLI = "15 (blogs traduits)";
 
 async function forcerMiseAJour() {
   if (!navigator.onLine) return toast("Connectez-vous à Internet pour mettre à jour.");
