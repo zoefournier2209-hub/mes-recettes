@@ -298,6 +298,13 @@ const RAYONS = [
   ["Huiles", "🫒"], ["Boulangerie", "🥖"], ["Viandes, poissons et œufs", "🥩"], ["Surgelés", "❄️"], ["Autres", "🛍️"], ["Placard (à vérifier)", "🧂"],
 ];
 const REGLES_RAYONS = [
+  // cuisine indienne (Swasthi's Recipes)
+  ["Herbes et épices", /^(ase fetide|hing\b|kasuri methi|feuilles? de fenugrec|fenugrec|amchur|(meat |chaat |garam |sambar |rasam |chana )?masala\b|shahi jeera|cumin noir|anis etoile|badiane|(graines? d')?ajowan|ajwain|piments? (rouges? )?seches?|piments? du cachemire|eau de kewra|eau de rose)/],
+  ["Fruits et légumes", /^(piments? verts?|feuilles? de curry|feuilles? de coriandre|feuilles? de menthe|petits? pois|pois$|gingembre\b(?!.*poudre)|pate d'ail et gingembre)/],
+  ["Légumineuses", /^((toor|moong|chana|urad|masoor) dal|dal\b|lentilles? (toor|corail))/],
+  ["Farines, sucres et pâtisserie", /^(besan|jaggery|gond|eno\b|farine de ble complete|atta\b|maida\b|suji|rava\b)/],
+  ["Frais (tofu, yaourts, crèmes)", /^(paneer|ghee)/],
+  ["Viandes, poissons et œufs", /^(mouton|keema|viande hachee)/],
   ["Placard (à vérifier)", /^(gros |fleur de )?sel\b|^poivre\b|^eau\b|^sel,? (et )?poivre/],
   ["Surgelés", /surgel/],
   ["Légumineuses", /^jus de pois chiche|aquafaba/],
@@ -1081,7 +1088,7 @@ function ouvrirRecette(id, cleCreneau, portions) {
   for (const i of r.ingredients) {
     if ((i.groupe || "") !== groupe) { groupe = i.groupe || ""; if (groupe) ings += `<li class="groupe">${h(groupe)}</li>`; }
     const q = i.quantite != null ? fmtQte(i.quantite * f, i.quantite_max ? i.quantite_max * f : null, i.unite) : "";
-    ings += `<li>${q ? `<b>${h(q)}</b> ` : ""}${h(q ? i.nom : i.texte || i.nom)}${i.facultatif ? " <i>(facultatif)</i>" : ""}</li>`;
+    ings += `<li>${q ? `<b>${h(q)}</b> ` : ""}${h(q ? i.nom : i.texte || i.nom)}${i.facultatif && !/facultati/i.test(q ? i.nom : i.texte || i.nom) ? " <i>(facultatif)</i>" : ""}</li>`;
   }
   const temps = [["Préparation", r.temps_preparation_min], ["Cuisson", r.temps_cuisson_min], ["Repos", r.temps_repos_min]]
     .filter(([, v]) => v != null).map(([l, v]) => `${l} ${dureeLisible(v)}`).join(" · ");
@@ -1573,7 +1580,7 @@ async function partagerCourses() {
 }
 
 /* ---------------------------------------------------------------------- Réglages / sauvegarde */
-const VERSION_APPLI = "16 (choix des blogs, ingrédients regroupés)";
+const VERSION_APPLI = "17 (cuisine indienne : rayons et nutrition)";
 
 async function forcerMiseAJour() {
   if (!navigator.onLine) return toast("Connectez-vous à Internet pour mettre à jour.");
