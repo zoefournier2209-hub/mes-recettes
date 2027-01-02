@@ -299,6 +299,20 @@ const RAYONS = [
 ];
 const REGLES_RAYONS = [
   // cuisine indienne (Swasthi's Recipes)
+  ["Herbes et épices", /^(piments? rouges?\b|etoiles? (de badiane|d'anis)|(brins?|filaments?) de macis|macis|(biryani|pav bhaji|korma|chole|sandwich|kitchen king) masala|sambar powder|poudre a sambar|cardamomes? noires?|kalonji|nigelle|kala namak|(morceaux? de )?kalpasi|fleurs? de pierre|marathi moggu|epices entieres|melange d'epices|herbes$)/],
+  ["Fruits et légumes", /^(gombos?|tindoras?|drumsticks?|feuilles? de gongura|chayotes?|amla|feuilles? de methi)/],
+  ["Pâtes, riz et céréales", /^(poha|aval\b|sabudana|perles? de tapioca|semiya|ble concasse|jowar|makhana)/],
+  ["Farines, sucres et pâtisserie", /^(chakki atta|tutti frutti|ecorces? d'agrumes confites)/],
+  ["Frais (tofu, yaourts, crèmes)", /^(mawa|khoya)/],
+  ["Légumineuses", /^(doliques?|haricots? cornille)/],
+  ["Condiments, sauces et conserves", /^(sev\b|papdis?|boondi|achar|chutney)/],
+  ["Boulangerie", /^(pavs?|parathas?|parottas?)$/],
+  ["Viandes, poissons et œufs", /^hauts? de cuisse/],
+  ["Légumineuses", /^(rajma|kala chana|horse gram|kadala|haricots? a oeil noir|pois verts secs)/],
+  ["Fruits et légumes", /^(lauki|karela|margose|papaye|dosakaya|igname|feuilles? de moringa|haricots? de guar|piments? a bajji)/],
+  ["Fruits secs et graines", /^(coprah|chironji)/],
+  ["Farines, sucres et pâtisserie", /^(ragi|poudre a custard)/],
+  ["Herbes et épices", /badiane|\b[a-z]+ masala$|^(cinq-epices|kabab chini|fin brin de macis)/],
   ["Herbes et épices", /^(ase fetide|hing\b|kasuri methi|feuilles? de fenugrec|fenugrec|amchur|(meat |chaat |garam |sambar |rasam |chana )?masala\b|shahi jeera|cumin noir|anis etoile|badiane|(graines? d')?ajowan|ajwain|piments? (rouges? )?seches?|piments? du cachemire|eau de kewra|eau de rose)/],
   ["Fruits et légumes", /^(piments? verts?|feuilles? de curry|feuilles? de coriandre|feuilles? de menthe|petits? pois|pois$|gingembre\b(?!.*poudre)|pate d'ail et gingembre)/],
   ["Légumineuses", /^((toor|moong|chana|urad|masoor) dal|dal\b|lentilles? (toor|corail))/],
@@ -1580,7 +1594,7 @@ async function partagerCourses() {
 }
 
 /* ---------------------------------------------------------------------- Réglages / sauvegarde */
-const VERSION_APPLI = "17 (cuisine indienne : rayons et nutrition)";
+const VERSION_APPLI = "18 (Swasthi : 901 recettes, rayons et nutrition)";
 
 async function forcerMiseAJour() {
   if (!navigator.onLine) return toast("Connectez-vous à Internet pour mettre à jour.");
